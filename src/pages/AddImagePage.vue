@@ -47,6 +47,46 @@ const saving = ref(false)
 const file = ref(null)
 const category = ref('All')
 
+function getMimeTypeFromFile(file) {
+  if (file?.type && file.type !== 'application/octet-stream') {
+    return file.type
+  }
+
+  const extension = file?.name?.split('.').pop()?.toLowerCase()
+  switch (extension) {
+    case 'pdf':
+      return 'application/pdf'
+    case 'doc':
+      return 'application/msword'
+    case 'docx':
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    case 'xls':
+      return 'application/vnd.ms-excel'
+    case 'xlsx':
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    case 'ppt':
+      return 'application/vnd.ms-powerpoint'
+    case 'pptx':
+      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    case 'txt':
+      return 'text/plain'
+    case 'html':
+    case 'htm':
+      return 'text/html'
+    case 'csv':
+      return 'text/csv'
+    case 'png':
+      return 'image/png'
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg'
+    case 'gif':
+      return 'image/gif'
+    default:
+      return 'application/octet-stream'
+  }
+}
+
 const categories = [
   { label: 'All', value: 'All' },
   { label: 'Favorites', value: 'Favorites' },
@@ -63,19 +103,20 @@ async function add() {
     let fileData = null
     let fileName = ''
     let mimeType = ''
+    const selectedInput = file.value
+    const selectedFile = Array.isArray(selectedInput) ? selectedInput[0] : selectedInput
 
-    if (file.value && file.value.length > 0) {
-      const pickedFile = file.value[0]
+    if (selectedFile) {
       const reader = new FileReader()
 
       fileData = await new Promise((resolve, reject) => {
         reader.onload = () => resolve(reader.result?.toString().split(',')[1])
         reader.onerror = reject
-        reader.readAsDataURL(pickedFile)
+        reader.readAsDataURL(selectedFile)
       })
 
-      fileName = pickedFile.name
-      mimeType = pickedFile.type || 'application/octet-stream'
+      fileName = selectedFile.name
+      mimeType = getMimeTypeFromFile(selectedFile)
     } else {
       const photo = await pickImage()
       if (!photo?.base64) {
