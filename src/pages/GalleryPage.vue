@@ -53,14 +53,20 @@
       <div v-for="item in filteredItems" :key="item.id" class="col-12 col-sm-6 col-md-4">
         <q-card flat bordered>
           <div v-if="item.previewUrl">
-            <q-img :src="item.previewUrl" ratio="1" class="cursor-pointer" @click="open(item.id)" />
+            <q-img :src="item.previewUrl" ratio="1" class="cursor-pointer" @click="viewItem(item)">
+              <template #after>
+                <q-badge color="primary" class="q-ma-sm">{{ item.fileType }}</q-badge>
+              </template>
+            </q-img>
           </div>
-          <div v-else class="q-pa-md cursor-pointer" @click="open(item.id)">
+          <div v-else class="q-pa-md cursor-pointer" @click="viewItem(item)">
             <div class="row items-center q-gutter-sm">
               <q-icon name="description" size="48px" />
               <div>
                 <div class="text-subtitle2">{{ item.name }}</div>
-                <div class="text-caption text-grey">{{ item.mimeType }}</div>
+                <div class="text-caption text-grey">
+                  {{ item.fileType }} • {{ item.mimeType || 'Unknown' }}
+                </div>
               </div>
             </div>
           </div>
@@ -115,13 +121,13 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
-import * as pdfjsLib from 'pdfjs-dist/build/pdf'
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf'
 
 import { getImages, deleteImage, saveImage } from 'src/db/vaultDB'
 import { readPrivateFile, removePrivateFile } from 'src/services/fileService'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.js',
+  'pdfjs-dist/legacy/build/pdf.worker.min.js',
   import.meta.url,
 ).toString()
 
@@ -187,7 +193,7 @@ async function loadItems() {
 
       if (record.mimeType?.startsWith('image/')) {
         previewUrl = `data:${record.mimeType};base64,${rawData}`
-      } else if (record.mimeType === 'application/pdf') {
+      } else if (record.mimeType?.includes('pdf')) {
         try {
           const pdfData = Uint8Array.from(atob(rawData), (c) => c.charCodeAt(0))
           const pdf = await pdfjsLib.getDocument({ data: pdfData }).promise
@@ -195,13 +201,14 @@ async function loadItems() {
           const viewport = page.getViewport({ scale: 1.5 })
           const canvas = document.createElement('canvas')
           const context = canvas.getContext('2d')
-          canvas.width = viewport.width
-          canvas.height = viewport.height
-          await page.render({ canvasContext: context, viewport }).promise
-          previewUrl = canvas.toDataURL('image/png')
+          if (context) {
+            canvas.width = viewport.width
+            canvas.height = viewport.height
+            await page.render({ canvasContext: context, viewport }).promise
+            previewUrl = canvas.toDataURL('image/png')
+          }
         } catch (err) {
-          console.log(err)
-
+          console.log('PDF preview failed:', err)
           previewUrl = null
         }
       }
@@ -211,6 +218,9 @@ async function loadItems() {
         isImage: record.mimeType?.startsWith('image/'),
         previewUrl,
         name: record.name || record.file,
+        fileType: record.mimeType
+          ? record.mimeType.split('/')[1]?.toUpperCase()
+          : record.file.split('.').pop()?.toUpperCase() || 'FILE',
       }
     }),
   )
