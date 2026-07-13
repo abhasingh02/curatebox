@@ -128,12 +128,11 @@ async function add() {
     }
 
     const id = Date.now()
-    const storageName = `${id}-${fileName}`
+    const storagePath = await savePrivateFile(fileName, fileData)
 
-    await savePrivateFile(storageName, fileData)
     await saveImage({
       id,
-      file: storageName,
+      file: storagePath,
       name: fileName,
       mimeType,
       category: category.value,
