@@ -38,6 +38,7 @@
       </div>
       <div class="col-auto">
         <q-btn flat label="Clear" @click="selectedCategory = 'All'" />
+        <q-btn flat label="show in folder" @click="showInFolder" />
       </div>
     </div>
 
@@ -124,7 +125,7 @@ import { useQuasar } from 'quasar'
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf'
 
 import { getImages, deleteImage, saveImage } from 'src/db/vaultDB'
-import { readPrivateFile, removePrivateFile } from 'src/services/fileService'
+import { openPrivateFolder, readPrivateFile, removePrivateFile } from 'src/services/fileService'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/legacy/build/pdf.worker.min.js',
@@ -300,5 +301,22 @@ async function saveCategoryChange() {
   await saveImage(updatedRecord)
   await loadItems()
   $q.notify({ type: 'positive', message: 'Category updated' })
+}
+
+async function showInFolder() {
+  if (filteredItems.value.length === 0) {
+    $q.notify({ type: 'warning', message: 'No files to show in folder.' })
+    return
+  }
+
+  try {
+    await openPrivateFolder()
+  } catch (err) {
+    console.log('Error opening shared Documents folder:', err)
+    $q.notify({
+      type: 'negative',
+      message: err.message || 'Could not open the shared Documents folder.',
+    })
+  }
 }
 </script>
