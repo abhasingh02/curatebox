@@ -1,6 +1,11 @@
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { Camera, CameraResultType } from '@capacitor/camera'
 
+const STORAGE_FOLDER = 'jbneotech/curatebox'
+const LEGACY_FOLDER_PATTERN = /(^|\/)cb-/i
+const STORAGE_DIRECTORY = Directory.Documents
+const LEGACY_DIRECTORY = Directory.Data
+
 export async function pickImage() {
   const photo = await Camera.getPhoto({
     quality: 90,
@@ -20,11 +25,11 @@ function sanitizeFileName(name) {
 
 export async function savePrivateFile(name, base64) {
   const baseName = (name || '').toString().replace(/.*[\\/]/, '')
-  const safeBase = sanitizeFileName(baseName)
-  const folderName = `cb-${safeBase}_${Date.now()}`
+  const safeBase = sanitizeFileName(baseName) || 'file'
+  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}-${safeBase}`
 
   try {
-    await Filesystem.mkdir({ path: folderName, directory: Directory.Data, recursive: true })
+    await Filesystem.mkdir({ path: STORAGE_FOLDER, directory: STORAGE_DIRECTORY, recursive: true })
   } catch (err) {
     console.warn(
       'Could not create folder, it may already exist or mkdir is not supported on this platform:',
@@ -33,37 +38,74 @@ export async function savePrivateFile(name, base64) {
     // ignore if folder exists or mkdir not supported on platform
   }
 
-  const filePath = `${folderName}/${safeBase}`
+  const filePath = `${STORAGE_FOLDER}/${fileName}`
 
   await Filesystem.writeFile({
     path: filePath,
     data: base64,
-    directory: Directory.Data,
+    directory: STORAGE_DIRECTORY,
   })
 
   return filePath
 }
 
 export async function readPrivateFile(name) {
-  const file = await Filesystem.readFile({
-    path: name,
-    directory: Directory.Data,
-  })
+  let file
+
+  try {
+    file = await Filesystem.readFile({ path: name, directory: STORAGE_DIRECTORY })
+  } catch {
+    file = await Filesystem.readFile({ path: name, directory: LEGACY_DIRECTORY })
+  }
 
   return file.data
 }
 
-export async function removePrivateFile(name) {
-  // Prevent accidental deletion of non-app files: only allow paths under cb- folders
-  const allowed = /(^|\/)cb-/i
-  if (!allowed.test(name)) {
-    throw new Error('Refusing to delete files outside of cb- folders')
+export async function openPrivateFolder() {
+  let folderExists = false
+
+  try {
+    await Filesystem.stat({ path: STORAGE_FOLDER, directory: STORAGE_DIRECTORY })
+    folderExists = true
+  } catch {
+    folderExists = false
   }
 
-  await Filesystem.deleteFile({
-    path: name,
-    directory: Directory.Data,
+  if (!folderExists) {
+    try {
+      await Filesystem.mkdir({
+        path: STORAGE_FOLDER,
+        directory: STORAGE_DIRECTORY,
+        recursive: true,
+      })
+    } catch (err) {
+      // Another process may have created the folder after the existence check.
+      console.warn('Could not create shared storage folder, continuing:', err)
+    }
+  }
+
+  const result = await Filesystem.getUri({
+    path: STORAGE_FOLDER,
+    directory: STORAGE_DIRECTORY,
   })
+
+  if (!result?.uri) {
+    throw new Error('The shared storage folder could not be opened on this platform.')
+  }
+
+  window.open(result.uri, '_system')
+}
+
+export async function removePrivateFile(name) {
+  if (!isPrivateFilePath(name)) {
+    throw new Error('Refusing to delete files outside of app storage')
+  }
+
+  try {
+    await Filesystem.deleteFile({ path: name, directory: STORAGE_DIRECTORY })
+  } catch {
+    await Filesystem.deleteFile({ path: name, directory: LEGACY_DIRECTORY })
+  }
 }
 
 function getFolderFromPath(path) {
@@ -73,12 +115,47 @@ function getFolderFromPath(path) {
   return parts.join('/')
 }
 
+function isPrivateFilePath(path) {
+  if (!path || path.includes('..') || path.startsWith('/') || path.endsWith('/')) return false
+
+  return (
+    path === STORAGE_FOLDER ||
+    path.startsWith(`${STORAGE_FOLDER}/`) ||
+    LEGACY_FOLDER_PATTERN.test(path)
+  )
+}
+
+async function listFolderFiles(folder, directory) {
+  const result = []
+  const sub = await Filesystem.readdir({ path: folder, directory })
+  const subfiles = sub.files || sub
+
+  for (const f of subfiles) {
+    const fname = f.name || f
+    const fullPath = `${folder}/${fname}`
+    let stat = null
+    try {
+      stat = await Filesystem.stat({ path: fullPath, directory })
+    } catch (e) {
+      console.warn(`Could not stat file ${fullPath}, skipping stat:`, e)
+    }
+    result.push({ path: fullPath, folder, name: fname, stat })
+  }
+
+  return result
+}
+
 export async function listPrivateFiles() {
-  // List data directory, then find cb- folders and list their files
   const result = []
 
   try {
-    const root = await Filesystem.readdir({ path: '/', directory: Directory.Data })
+    try {
+      result.push(...(await listFolderFiles(STORAGE_FOLDER, STORAGE_DIRECTORY)))
+    } catch (e) {
+      console.warn(`Could not read folder ${STORAGE_FOLDER}, skipping:`, e)
+    }
+
+    const root = await Filesystem.readdir({ path: '/', directory: LEGACY_DIRECTORY })
     const folders = root.files ? root.files : root
 
     for (const entry of folders) {
@@ -86,21 +163,7 @@ export async function listPrivateFiles() {
       if (!/^cb-/i.test(name)) continue
 
       try {
-        const sub = await Filesystem.readdir({ path: name, directory: Directory.Data })
-        const subfiles = sub.files || sub
-        for (const f of subfiles) {
-          const fname = f.name || f
-          const fullPath = `${name}/${fname}`
-          // try to get stat (size/date) if available
-          let stat = null
-          try {
-            stat = await Filesystem.stat({ path: fullPath, directory: Directory.Data })
-          } catch (e) {
-            stat = null
-            console.warn(`Could not stat file ${fullPath}, skipping stat:`, e)
-          }
-          result.push({ path: fullPath, folder: name, name: fname, stat })
-        }
+        result.push(...(await listFolderFiles(name, LEGACY_DIRECTORY)))
       } catch (e) {
         console.warn(`Could not read folder ${name}, skipping:`, e)
         // skip folders we can't read
@@ -115,28 +178,30 @@ export async function listPrivateFiles() {
 }
 
 export async function removePrivateFileAndCleanup(name) {
-  // delete the file then remove the parent folder if empty
-  const allowed = /(^|\/)cb-/i
-  if (!allowed.test(name)) {
-    throw new Error('Refusing to delete files outside of cb- folders')
+  if (!isPrivateFilePath(name)) {
+    throw new Error('Refusing to delete files outside of app storage')
   }
 
   try {
-    await Filesystem.deleteFile({ path: name, directory: Directory.Data })
+    try {
+      await Filesystem.deleteFile({ path: name, directory: STORAGE_DIRECTORY })
+    } catch {
+      await Filesystem.deleteFile({ path: name, directory: LEGACY_DIRECTORY })
+    }
   } catch (err) {
     // if file missing, continue to attempt cleanup
     console.warn(`Could not delete file ${name}, continuing to cleanup:`, err)
   }
 
   const folder = getFolderFromPath(name)
-  if (!folder) return
+  if (!folder || folder === STORAGE_FOLDER) return
 
   try {
-    const listing = await Filesystem.readdir({ path: folder, directory: Directory.Data })
+    const listing = await Filesystem.readdir({ path: folder, directory: LEGACY_DIRECTORY })
     const files = listing.files || listing
     if (!files || files.length === 0) {
       try {
-        await Filesystem.rmdir({ path: folder, directory: Directory.Data, recursive: false })
+        await Filesystem.rmdir({ path: folder, directory: LEGACY_DIRECTORY, recursive: false })
       } catch (e) {
         // ignore if not supported or not empty
         console.warn(`Could not remove folder ${folder}, ignoring:`, e)
