@@ -1,10 +1,22 @@
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { Camera, CameraResultType } from '@capacitor/camera'
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+const FolderOpener = registerPlugin('FolderOpener')
 
 const STORAGE_FOLDER = 'jbneotech/curatebox'
 const LEGACY_FOLDER_PATTERN = /(^|\/)cb-/i
 const STORAGE_DIRECTORY = Directory.Documents
 const LEGACY_DIRECTORY = Directory.Data
+
+async function ensureStoragePermission() {
+  if (Capacitor.getPlatform() !== 'android') return
+
+  const permissions = await Filesystem.checkPermissions()
+  if (permissions.publicStorage !== 'granted') {
+    await Filesystem.requestPermissions()
+  }
+}
 
 export async function pickImage() {
   const photo = await Camera.getPhoto({
@@ -24,6 +36,8 @@ function sanitizeFileName(name) {
 }
 
 export async function savePrivateFile(name, base64) {
+  await ensureStoragePermission()
+
   const baseName = (name || '').toString().replace(/.*[\\/]/, '')
   const safeBase = sanitizeFileName(baseName) || 'file'
   const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}-${safeBase}`
@@ -62,12 +76,15 @@ export async function readPrivateFile(name) {
 }
 
 export async function openPrivateFolder() {
-  let folderExists = false
+  await ensureStoragePermission()
 
+  let folderExists = false
   try {
     await Filesystem.stat({ path: STORAGE_FOLDER, directory: STORAGE_DIRECTORY })
+    console.log('folder exists')
     folderExists = true
-  } catch {
+  } catch (err) {
+    console.warn('Could not stat shared storage folder, attempting to create:', err)
     folderExists = false
   }
 
@@ -88,12 +105,16 @@ export async function openPrivateFolder() {
     path: STORAGE_FOLDER,
     directory: STORAGE_DIRECTORY,
   })
-
+  console.log('getUri result:', result)
   if (!result?.uri) {
     throw new Error('The shared storage folder could not be opened on this platform.')
   }
 
-  window.open(result.uri, '_system')
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('Opening a device folder is only available in the mobile app.')
+  }
+
+  await FolderOpener.openFolder()
 }
 
 export async function removePrivateFile(name) {

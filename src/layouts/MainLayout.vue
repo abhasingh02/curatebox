@@ -131,15 +131,6 @@ function lockApp() {
   router.replace('/login')
 }
 
-function handleVisibilityChange() {
-  if (autoLockEnabled.value && document.visibilityState === 'hidden') {
-    lock()
-    if (route.path !== '/login') {
-      router.replace('/login')
-    }
-  }
-}
-
 function onSettingsUpdated(event) {
   if (event?.detail?.autoLock !== undefined) {
     autoLockEnabled.value = event.detail.autoLock
@@ -148,14 +139,10 @@ function onSettingsUpdated(event) {
 
 onMounted(async () => {
   autoLockEnabled.value = await getAutoLockPreference()
-  document.addEventListener('visibilitychange', handleVisibilityChange)
-  window.addEventListener('beforeunload', lock)
   window.addEventListener('app-settings-updated', onSettingsUpdated)
 })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('visibilitychange', handleVisibilityChange)
-  window.removeEventListener('beforeunload', lock)
   window.removeEventListener('app-settings-updated', onSettingsUpdated)
 })
 </script>
