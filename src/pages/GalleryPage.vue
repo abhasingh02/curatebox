@@ -38,7 +38,7 @@
       </div>
       <div class="col-auto">
         <q-btn flat label="Clear" @click="selectedCategory = 'All'" />
-        <q-btn flat label="show in folder" @click="showInFolder" />
+        <q-btn color="red" flat label="show in folder" @click="showInFolder" />
       </div>
     </div>
 
