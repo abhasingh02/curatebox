@@ -43,6 +43,7 @@ import {
   validatePassword,
 } from 'src/services/authService'
 import { unlock } from 'src/router/authGuard'
+import { activateSession } from 'src/services/sessionService'
 
 const router = useRouter()
 const $q = useQuasar()
@@ -73,6 +74,7 @@ async function submit() {
     try {
       await savePassword(password.value)
       unlock()
+      await activateSession()
       router.replace('/gallery')
     } catch (error) {
       $q.notify({ type: 'negative', message: error?.message || 'Unable to save password.' })
@@ -85,6 +87,7 @@ async function submit() {
 
   if (valid) {
     unlock()
+    await activateSession()
     router.replace('/gallery')
   } else {
     $q.notify({ type: 'negative', message: 'Incorrect password' })
