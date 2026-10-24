@@ -9,8 +9,8 @@
             v-model="category"
             label="Category"
             :options="categories"
-            option-value="value"
-            option-label="label"
+            emit-value
+            map-options
             dense
             outlined
           />
@@ -34,18 +34,20 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 
 import { pickImage, savePrivateFile } from 'src/services/fileService'
 import { saveImage } from 'src/db/vaultDB'
+import { getAssignableCategoryOptions } from 'src/services/categoryService'
 
 const router = useRouter()
 const $q = useQuasar()
 const saving = ref(false)
 const file = ref(null)
-const category = ref('All')
+const category = ref('')
+const categories = ref([])
 
 function getMimeTypeFromFile(file) {
   if (file?.type && file.type !== 'application/octet-stream') {
@@ -87,14 +89,22 @@ function getMimeTypeFromFile(file) {
   }
 }
 
-const categories = [
-  { label: 'All', value: 'All' },
-  { label: 'Favorites', value: 'Favorites' },
-  { label: 'Receipts', value: 'Receipts' },
-  { label: 'Personal', value: 'Personal' },
-  { label: 'Travel', value: 'Travel' },
-  { label: 'Work', value: 'Work' },
-]
+async function loadCategories() {
+  categories.value = await getAssignableCategoryOptions()
+}
+
+function onCategoriesUpdated() {
+  void loadCategories()
+}
+
+onMounted(() => {
+  void loadCategories()
+  window.addEventListener('categories-updated', onCategoriesUpdated)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('categories-updated', onCategoriesUpdated)
+})
 
 async function add() {
   saving.value = true
@@ -135,8 +145,9 @@ async function add() {
       file: storagePath,
       name: fileName,
       mimeType,
-      category: category.value,
+      category: category.value || '',
       date: new Date().toISOString(),
+      starred: false,
     })
 
     $q.notify({ type: 'positive', message: 'File uploaded' })
