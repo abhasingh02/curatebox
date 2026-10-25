@@ -77,9 +77,9 @@
             <q-item
               v-for="item in group.items"
               :key="item.id"
-              clickable
+              :clickable="!item.fileUnavailable"
               v-ripple
-              @click="viewItem(item)"
+              @click="!item.fileUnavailable && viewItem(item)"
             >
               <q-item-section avatar>
                 <q-avatar rounded size="52px" color="grey-2" text-color="primary">
@@ -95,7 +95,13 @@
               <q-item-section>
                 <q-item-label class="text-weight-medium">{{ item.name }}</q-item-label>
                 <q-item-label caption>
-                  {{ item.type === 'youtube' ? 'YouTube video' : item.fileType }}
+                  {{
+                    item.fileUnavailable
+                      ? 'File unavailable'
+                      : item.type === 'youtube'
+                        ? 'YouTube video'
+                        : item.fileType
+                  }}
                   <span v-if="item.category"> · {{ item.category }}</span>
                   · {{ formatDate(item.date) }}
                 </q-item-label>
@@ -253,36 +259,49 @@ onMounted(async () => {
 
 async function loadItems() {
   loading.value = true
-  const records = await getImages()
-  records.sort((a, b) => new Date(b.date) - new Date(a.date))
 
-  items.value = await Promise.all(
-    records.map(async (record) => {
-      let previewUrl = null
-      if (record.type === 'youtube') {
-        previewUrl = `https://img.youtube.com/vi/${record.videoId}/hqdefault.jpg`
-      } else if (record.file) {
-        try {
-          const rawData = await readPrivateFile(record.file)
-          if (record.mimeType?.startsWith('image/')) {
-            previewUrl = `data:${record.mimeType};base64,${rawData}`
+  try {
+    const records = await getImages()
+    records.sort((a, b) => new Date(b.date) - new Date(a.date))
+
+    items.value = await Promise.all(
+      records.map(async (record) => {
+        let previewUrl = null
+        let fileUnavailable = false
+        if (record.type === 'youtube') {
+          previewUrl = record.videoId
+            ? `https://img.youtube.com/vi/${record.videoId}/hqdefault.jpg`
+            : null
+        } else if (record.file) {
+          try {
+            const rawData = await readPrivateFile(record.file)
+            if (record.mimeType?.startsWith('image/')) {
+              previewUrl = `data:${record.mimeType};base64,${rawData}`
+            }
+          } catch (error) {
+            fileUnavailable = true
+            console.warn(`Saved file is unavailable: ${record.name || record.file}`, error)
           }
-        } catch (e) {
-          console.warn('Preview generation failed:', e)
+        } else {
+          fileUnavailable = true
         }
-      }
 
-      return {
-        ...record,
-        starred: record.starred === true,
-        previewUrl,
-        name: record.name || 'Item',
-        fileType: record.mimeType ? record.mimeType.split('/')[1]?.toUpperCase() : 'FILE',
-      }
-    }),
-  )
-
-  loading.value = false
+        return {
+          ...record,
+          starred: record.starred === true,
+          fileUnavailable,
+          previewUrl,
+          name: record.name || 'Item',
+          fileType: record.mimeType ? record.mimeType.split('/')[1]?.toUpperCase() : 'FILE',
+        }
+      }),
+    )
+  } catch (error) {
+    console.error('Could not load gallery items:', error)
+    $q.notify({ type: 'negative', message: 'Could not load gallery items.' })
+  } finally {
+    loading.value = false
+  }
 }
 
 function viewItem(item) {

@@ -6,6 +6,11 @@
 
     <template v-else-if="record">
       <q-card flat bordered class="q-pa-md">
+        <q-banner v-if="fileUnavailable" class="bg-orange-1 text-dark q-mb-md" rounded>
+          This file is no longer available on this device. You can remove its saved entry from the
+          gallery.
+        </q-banner>
+
         <!-- YouTube Video Display -->
         <div v-if="record.type === 'youtube'">
           <div class="video-container q-mb-md">
@@ -31,6 +36,16 @@
         </div>
 
         <!-- Image File Display -->
+        <div v-else-if="fileUnavailable" class="q-pa-md">
+          <div class="row items-center q-gutter-sm">
+            <q-icon name="warning" color="orange" size="48px" />
+            <div>
+              <div class="text-subtitle1">{{ record.name || 'Saved file' }}</div>
+              <div class="text-caption text-grey">File is unavailable on this device.</div>
+            </div>
+          </div>
+        </div>
+
         <div v-else-if="isImage">
           <q-img :src="previewUrl" fit="contain" style="max-height: 80vh" />
         </div>
@@ -77,21 +92,38 @@ const loading = ref(true)
 const record = ref(null)
 const previewUrl = ref('')
 const isImage = ref(false)
+const fileUnavailable = ref(false)
 
 onMounted(async () => {
-  const id = Number(route.params.id)
-  const data = await getImage(id)
+  try {
+    const id = Number(route.params.id)
+    const data = await getImage(id)
 
-  if (data) {
-    record.value = data
-    if (data.type !== 'youtube') {
-      const raw = await readPrivateFile(data.file)
-      previewUrl.value = `data:${data.mimeType};base64,${raw}`
-      isImage.value = data.mimeType?.startsWith('image/')
+    if (data) {
+      record.value = data
+      if (data.type !== 'youtube' && data.file) {
+        try {
+          const raw = await readPrivateFile(data.file)
+          previewUrl.value = `data:${data.mimeType};base64,${raw}`
+          isImage.value = data.mimeType?.startsWith('image/')
+        } catch (error) {
+          fileUnavailable.value = true
+          console.warn(`Saved file is unavailable: ${data.name || data.file}`, error)
+          $q.notify({
+            type: 'warning',
+            message: 'This file is no longer available on this device.',
+          })
+        }
+      } else if (data.type !== 'youtube') {
+        fileUnavailable.value = true
+      }
     }
+  } catch (error) {
+    console.error('Could not load saved item:', error)
+    $q.notify({ type: 'negative', message: 'Could not load this saved item.' })
+  } finally {
+    loading.value = false
   }
-
-  loading.value = false
 })
 
 async function remove() {
@@ -101,12 +133,17 @@ async function remove() {
     cancel: true,
     persistent: true,
   }).onOk(async () => {
-    if (record.value.file) {
-      await removePrivateFile(record.value.file)
+    try {
+      if (record.value.file && !fileUnavailable.value) {
+        await removePrivateFile(record.value.file)
+      }
+      await deleteImage(record.value.id)
+      $q.notify({ type: 'positive', message: 'Item deleted' })
+      router.replace('/gallery')
+    } catch (error) {
+      console.error('Could not delete saved item:', error)
+      $q.notify({ type: 'negative', message: 'Could not delete this item.' })
     }
-    await deleteImage(record.value.id)
-    $q.notify({ type: 'positive', message: 'Item deleted' })
-    router.replace('/gallery')
   })
 }
 </script>
