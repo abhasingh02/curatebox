@@ -3,7 +3,10 @@
     <q-form @submit.prevent="add" class="q-gutter-md">
       <q-card>
         <q-card-section>
-          <div class="text-h6 q-mb-md">Upload file</div>
+          <div class="text-h6 q-mb-md">Save files</div>
+          <div class="text-body2 text-grey q-mb-md">
+            Add one or more files to your box. Any file type is supported.
+          </div>
 
           <q-select
             v-model="category"
@@ -13,19 +16,33 @@
             map-options
             dense
             outlined
+            class="q-mb-md"
           />
 
           <q-file
             v-model="file"
-            label="Choose file"
+            label="Choose files"
             outlined
             use-chips
             counter
-            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+            multiple
+            clearable
+            class="q-mb-md"
           />
 
-          <div class="q-mt-md">
-            <q-btn color="primary" label="Upload" type="submit" :loading="saving" />
+          <q-input
+            v-model="collection"
+            label="Box / folder name (optional)"
+            hint="Files with the same name are grouped together in your gallery."
+            outlined
+            dense
+            class="q-mt-md"
+            maxlength="60"
+          />
+
+          <div class="q-mt-lg row justify-end q-gutter-sm">
+            <q-btn flat label="Cancel" color="primary" to="/gallery" />
+            <q-btn color="primary" label="Save files" type="submit" :loading="saving" />
           </div>
         </q-card-section>
       </q-card>
@@ -34,27 +51,27 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, toRaw, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 
-import { pickImage, savePrivateFile } from 'src/services/fileService'
-import { saveImage } from 'src/db/vaultDB'
+import { pickImage, savePrivateFile, removePrivateFile } from 'src/services/fileService'
+import { getImages, saveImage, deleteImage } from 'src/db/vaultDB'
 import { getAssignableCategoryOptions } from 'src/services/categoryService'
 
 const router = useRouter()
 const $q = useQuasar()
 const saving = ref(false)
-const file = ref(null)
+const file = ref([])
+const collection = ref('')
 const category = ref('')
 const categories = ref([])
 
-function getMimeTypeFromFile(file) {
-  if (file?.type && file.type !== 'application/octet-stream') {
-    return file.type
+function getMimeTypeFromFile(f) {
+  if (f?.type && f.type !== 'application/octet-stream') {
+    return f.type
   }
-
-  const extension = file?.name?.split('.').pop()?.toLowerCase()
+  const extension = f?.name?.split('.').pop()?.toLowerCase()
   switch (extension) {
     case 'pdf':
       return 'application/pdf'
@@ -66,24 +83,13 @@ function getMimeTypeFromFile(file) {
       return 'application/vnd.ms-excel'
     case 'xlsx':
       return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    case 'ppt':
-      return 'application/vnd.ms-powerpoint'
-    case 'pptx':
-      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
     case 'txt':
       return 'text/plain'
-    case 'html':
-    case 'htm':
-      return 'text/html'
-    case 'csv':
-      return 'text/csv'
     case 'png':
       return 'image/png'
     case 'jpg':
     case 'jpeg':
       return 'image/jpeg'
-    case 'gif':
-      return 'image/gif'
     default:
       return 'application/octet-stream'
   }
@@ -93,69 +99,94 @@ async function loadCategories() {
   categories.value = await getAssignableCategoryOptions()
 }
 
-function onCategoriesUpdated() {
-  void loadCategories()
-}
-
 onMounted(() => {
   void loadCategories()
-  window.addEventListener('categories-updated', onCategoriesUpdated)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('categories-updated', onCategoriesUpdated)
 })
 
 async function add() {
+  const selectedFiles = Array.isArray(file.value) ? file.value : file.value ? [file.value] : []
   saving.value = true
 
   try {
-    let fileData = null
-    let fileName = ''
-    let mimeType = ''
-    const selectedInput = file.value
-    const selectedFile = Array.isArray(selectedInput) ? selectedInput[0] : selectedInput
+    const filesToSave = selectedFiles.length
+      ? await Promise.all(
+          selectedFiles.map(async (selectedFile) => ({
+            fileName: selectedFile.name,
+            mimeType: getMimeTypeFromFile(selectedFile),
+            fileData: await readFileAsBase64(selectedFile),
+          })),
+        )
+      : []
 
-    if (selectedFile) {
-      const reader = new FileReader()
-
-      fileData = await new Promise((resolve, reject) => {
-        reader.onload = () => resolve(reader.result?.toString().split(',')[1])
-        reader.onerror = reject
-        reader.readAsDataURL(selectedFile)
-      })
-
-      fileName = selectedFile.name
-      mimeType = getMimeTypeFromFile(selectedFile)
-    } else {
+    if (filesToSave.length === 0) {
       const photo = await pickImage()
       if (!photo?.base64) {
         throw new Error('No file selected')
       }
-      fileData = photo.base64
-      fileName = photo.fileName
-      mimeType = photo.mimeType
+      filesToSave.push({
+        fileData: photo.base64,
+        fileName: photo.fileName,
+        mimeType: photo.mimeType,
+      })
     }
 
-    const id = Date.now()
-    const storagePath = await savePrivateFile(fileName, fileData)
+    const existingIds = new Set((await getImages()).map((record) => record.id))
+    let nextId = Date.now()
+    const savedFiles = []
 
-    await saveImage({
-      id,
-      file: storagePath,
-      name: fileName,
-      mimeType,
-      category: category.value || '',
-      date: new Date().toISOString(),
-      starred: false,
+    try {
+      for (const fileToSave of filesToSave) {
+        while (existingIds.has(nextId)) nextId += 1
+        const id = nextId
+        existingIds.add(id)
+        nextId += 1
+
+        const storagePath = await savePrivateFile(fileToSave.fileName, fileToSave.fileData)
+        const record = {
+          id,
+          type: 'file',
+          file: storagePath,
+          name: fileToSave.fileName,
+          mimeType: fileToSave.mimeType,
+          category: category.value || '',
+          collection: collection.value.trim(),
+          date: new Date().toISOString(),
+          starred: false,
+        }
+        savedFiles.push(record)
+      }
+
+      for (const record of savedFiles) {
+        await saveImage(toRaw(record))
+      }
+    } catch (error) {
+      await Promise.all(
+        savedFiles.map(async (record) => {
+          await deleteImage(record.id)
+          await removePrivateFile(record.file)
+        }),
+      )
+      throw error
+    }
+
+    $q.notify({
+      type: 'positive',
+      message: `${savedFiles.length} ${savedFiles.length === 1 ? 'file' : 'files'} saved`,
     })
-
-    $q.notify({ type: 'positive', message: 'File uploaded' })
     router.replace('/gallery')
   } catch (err) {
-    $q.notify({ type: 'negative', message: err.message || 'Could not upload file' })
+    $q.notify({ type: 'negative', message: err.message || 'Could not save files' })
   } finally {
     saving.value = false
   }
+}
+
+function readFileAsBase64(f) {
+  const reader = new FileReader()
+  return new Promise((resolve, reject) => {
+    reader.onload = () => resolve(reader.result?.toString().split(',')[1])
+    reader.onerror = () => reject(reader.error || new Error(`Could not read ${f.name}`))
+    reader.readAsDataURL(f)
+  })
 }
 </script>
