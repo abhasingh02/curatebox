@@ -324,12 +324,17 @@ async function confirmDelete(item) {
     cancel: true,
     persistent: true,
   }).onOk(async () => {
-    if (item.file) {
-      await removePrivateFile(item.file)
+    try {
+      if (item.file && !item.fileUnavailable) {
+        await removePrivateFile(item.file)
+      }
+      await deleteImage(item.id)
+      items.value = items.value.filter((entry) => entry.id !== item.id)
+      $q.notify({ type: 'positive', message: 'Item deleted' })
+    } catch (error) {
+      console.error('Could not delete gallery item:', error)
+      $q.notify({ type: 'negative', message: 'Could not delete this item.' })
     }
-    await deleteImage(item.id)
-    items.value = items.value.filter((entry) => entry.id !== item.id)
-    $q.notify({ type: 'positive', message: 'Item deleted' })
   })
 }
 
