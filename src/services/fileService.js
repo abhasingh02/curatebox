@@ -1,6 +1,7 @@
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { Camera, CameraResultType } from '@capacitor/camera'
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { pauseSessionClock } from 'src/services/sessionService'
 
 const FolderOpener = registerPlugin('FolderOpener')
 
@@ -19,6 +20,7 @@ async function ensureStoragePermission() {
 }
 
 export async function pickImage() {
+  pauseSessionClock()
   const photo = await Camera.getPhoto({
     quality: 90,
     resultType: CameraResultType.Base64,
@@ -114,6 +116,7 @@ export async function openPrivateFolder() {
     throw new Error('Opening a device folder is only available in the mobile app.')
   }
 
+  pauseSessionClock()
   await FolderOpener.openFolder()
 }
 

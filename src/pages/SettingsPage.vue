@@ -8,14 +8,14 @@
 
         <q-toggle
           v-model="autoLock"
-          label="Lock app when it is hidden or closed"
+          label="Lock app after 2 minutes of inactivity"
           true-value
           false-value
         />
 
         <div class="text-caption text-grey q-mt-sm">
-          When enabled, the app will require your password again after switching away or closing the
-          app.
+          When enabled, the app locks after 2 minutes without activity. Browsing files or opening
+          the device folder does not lock the app immediately.
         </div>
       </q-card-section>
 
@@ -31,6 +31,8 @@ import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 
 import { getAutoLockPreference, setAutoLockPreference } from 'src/services/userService'
+import { activateSession } from 'src/services/sessionService'
+import { isUnlocked } from 'src/router/authGuard'
 
 const $q = useQuasar()
 const autoLock = ref(true)
@@ -41,6 +43,9 @@ onMounted(async () => {
 
 async function saveSettings() {
   await setAutoLockPreference(autoLock.value)
+  if (isUnlocked) {
+    await activateSession()
+  }
   window.dispatchEvent(
     new CustomEvent('app-settings-updated', { detail: { autoLock: autoLock.value } }),
   )
