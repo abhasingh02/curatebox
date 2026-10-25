@@ -12,6 +12,11 @@ const routes = [
         component: () => import('pages/LoginPage.vue'),
       },
       {
+        path: 'add-youtube',
+        component: () => import('pages/AddYoutubePage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         path: 'gallery',
         component: () => import('pages/GalleryPage.vue'),
         meta: { requiresAuth: true },

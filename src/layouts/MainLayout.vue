@@ -21,6 +21,25 @@
         <q-item
           clickable
           v-ripple
+          @click="navigate('/add-youtube')"
+          :active="route.path === '/add-youtube'"
+        >
+          <q-item-section avatar>
+            <q-icon name="smart_display" />
+          </q-item-section>
+          <q-item-section>Save YouTube video</q-item-section>
+        </q-item>
+
+        <q-item clickable v-ripple @click="navigate('/add')" :active="route.path === '/add'">
+          <q-item-section avatar>
+            <q-icon name="upload_file" />
+          </q-item-section>
+          <q-item-section>Save files</q-item-section>
+        </q-item>
+
+        <q-item
+          clickable
+          v-ripple
           @click="navigate('/categories')"
           :active="route.path === '/categories'"
         >
@@ -90,8 +109,6 @@
         />
 
         <q-toolbar-title>Curate Box</q-toolbar-title>
-
-        <q-btn flat dense round icon="lock" aria-label="Lock" @click="lockApp" />
       </q-toolbar>
     </q-header>
 
@@ -102,16 +119,14 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { lock } from 'src/router/authGuard'
-import { getAutoLockPreference } from 'src/services/userService'
 
 const route = useRoute()
 const router = useRouter()
 const drawerOpen = ref(false)
-const autoLockEnabled = ref(true)
 
 const showBack = computed(() => route.path !== '/gallery' && route.path !== '/login')
 
@@ -125,24 +140,4 @@ function logout() {
   lock()
   router.replace('/login')
 }
-
-function lockApp() {
-  lock()
-  router.replace('/login')
-}
-
-function onSettingsUpdated(event) {
-  if (event?.detail?.autoLock !== undefined) {
-    autoLockEnabled.value = event.detail.autoLock
-  }
-}
-
-onMounted(async () => {
-  autoLockEnabled.value = await getAutoLockPreference()
-  window.addEventListener('app-settings-updated', onSettingsUpdated)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('app-settings-updated', onSettingsUpdated)
-})
 </script>
