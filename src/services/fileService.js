@@ -139,7 +139,7 @@ function getFolderFromPath(path) {
   return parts.join('/')
 }
 
-function isPrivateFilePath(path) {
+export function isPrivateFilePath(path) {
   if (!path || path.includes('..') || path.startsWith('/') || path.endsWith('/')) return false
 
   return (

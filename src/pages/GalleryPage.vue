@@ -165,7 +165,12 @@ import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 
 import { getImages, deleteImage, saveImage } from 'src/db/vaultDB'
-import { openPrivateFolder, readPrivateFile, removePrivateFile } from 'src/services/fileService'
+import {
+  isPrivateFilePath,
+  openPrivateFolder,
+  readPrivateFile,
+  removePrivateFile,
+} from 'src/services/fileService'
 import { getAllCategoryNames } from 'src/services/categoryService'
 
 // const route = useRoute()
@@ -325,12 +330,18 @@ async function confirmDelete(item) {
     persistent: true,
   }).onOk(async () => {
     try {
-      if (item.file && !item.fileUnavailable) {
+      const filePathIsPrivate = !item.file || isPrivateFilePath(item.file)
+      if (item.file && filePathIsPrivate && !item.fileUnavailable) {
         await removePrivateFile(item.file)
       }
       await deleteImage(item.id)
       items.value = items.value.filter((entry) => entry.id !== item.id)
-      $q.notify({ type: 'positive', message: 'Item deleted' })
+      $q.notify({
+        type: filePathIsPrivate ? 'positive' : 'warning',
+        message: filePathIsPrivate
+          ? 'Item deleted'
+          : 'Saved entry removed. The file was left untouched because it is outside app storage.',
+      })
     } catch (error) {
       console.error('Could not delete gallery item:', error)
       $q.notify({ type: 'negative', message: 'Could not delete this item.' })

@@ -82,7 +82,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { getImage, deleteImage } from 'src/db/vaultDB'
-import { readPrivateFile, removePrivateFile } from 'src/services/fileService'
+import { isPrivateFilePath, readPrivateFile, removePrivateFile } from 'src/services/fileService'
 
 const route = useRoute()
 const router = useRouter()
@@ -134,11 +134,17 @@ async function remove() {
     persistent: true,
   }).onOk(async () => {
     try {
-      if (record.value.file && !fileUnavailable.value) {
+      const filePathIsPrivate = !record.value.file || isPrivateFilePath(record.value.file)
+      if (record.value.file && filePathIsPrivate && !fileUnavailable.value) {
         await removePrivateFile(record.value.file)
       }
       await deleteImage(record.value.id)
-      $q.notify({ type: 'positive', message: 'Item deleted' })
+      $q.notify({
+        type: filePathIsPrivate ? 'positive' : 'warning',
+        message: filePathIsPrivate
+          ? 'Item deleted'
+          : 'Saved entry removed. The file was left untouched because it is outside app storage.',
+      })
       router.replace('/gallery')
     } catch (error) {
       console.error('Could not delete saved item:', error)
