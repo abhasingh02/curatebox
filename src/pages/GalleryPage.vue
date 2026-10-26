@@ -82,26 +82,28 @@
               @click="!item.fileUnavailable && viewItem(item)"
             >
               <q-item-section avatar>
-                <q-avatar rounded size="52px" color="grey-2" text-color="primary">
-                  <q-img v-if="item.previewUrl" :src="item.previewUrl" fit="cover" />
-                  <q-icon
-                    v-else
-                    :name="item.type === 'youtube' ? 'smart_display' : 'insert_drive_file'"
-                    size="28px"
+                <div
+                  v-if="isInstagramReel(item)"
+                  class="reel-thumbnail"
+                  aria-label="Instagram Reel preview"
+                >
+                  <iframe
+                    :src="getInstagramEmbedUrl(item)"
+                    :title="item.name"
+                    loading="lazy"
+                    referrerpolicy="strict-origin-when-cross-origin"
                   />
+                </div>
+                <q-avatar v-else rounded size="52px" color="grey-2" text-color="primary">
+                  <q-img v-if="item.previewUrl" :src="item.previewUrl" fit="cover" />
+                  <q-icon v-else :name="itemIcon(item)" size="28px" />
                 </q-avatar>
               </q-item-section>
 
               <q-item-section>
                 <q-item-label class="text-weight-medium">{{ item.name }}</q-item-label>
                 <q-item-label caption>
-                  {{
-                    item.fileUnavailable
-                      ? 'File unavailable'
-                      : item.type === 'youtube'
-                        ? 'YouTube video'
-                        : item.fileType
-                  }}
+                  {{ getItemDescription(item) }}
                   <span v-if="item.category"> · {{ item.category }}</span>
                   · {{ formatDate(item.date) }}
                 </q-item-label>
@@ -154,6 +156,12 @@
       <q-fab color="primary" icon="add" direction="up">
         <q-fab-action color="primary" icon="upload_file" label="Add Files" to="/add" />
         <q-fab-action color="red" icon="smart_display" label="Add YouTube" to="/add-youtube" />
+        <q-fab-action
+          color="blue"
+          icon="link"
+          label="Add Instagram / Facebook"
+          to="/add-social-link"
+        />
       </q-fab>
     </q-page-sticky>
   </q-page>
@@ -189,6 +197,7 @@ const filterOptions = computed(() => {
   const quick = [
     { label: 'All items', value: 'All' },
     { label: 'YouTube Videos', value: 'Videos' },
+    { label: 'Social Links', value: 'Social' },
     { label: 'Images & Documents', value: 'Files' },
     { label: 'Starred', value: 'Starred' },
   ]
@@ -215,8 +224,11 @@ const filteredItems = computed(() => {
     case 'Videos':
       list = list.filter((item) => item.type === 'youtube')
       break
+    case 'Social':
+      list = list.filter((item) => item.type === 'social')
+      break
     case 'Files':
-      list = list.filter((item) => item.type !== 'youtube')
+      list = list.filter((item) => item.type !== 'youtube' && item.type !== 'social')
       break
     case 'All':
       break
@@ -277,6 +289,8 @@ async function loadItems() {
           previewUrl = record.videoId
             ? `https://img.youtube.com/vi/${record.videoId}/hqdefault.jpg`
             : null
+        } else if (record.type === 'social') {
+          previewUrl = null
         } else if (record.file) {
           try {
             const rawData = await readPrivateFile(record.file)
@@ -293,6 +307,10 @@ async function loadItems() {
 
         return {
           ...record,
+          contentKind:
+            record.type === 'social'
+              ? record.contentKind || inferSocialContentKind(record.url)
+              : record.contentKind,
           starred: record.starred === true,
           fileUnavailable,
           previewUrl,
@@ -311,6 +329,55 @@ async function loadItems() {
 
 function viewItem(item) {
   router.push(`/view/${item.id}`)
+}
+
+function itemIcon(item) {
+  if (item.type === 'youtube') return 'smart_display'
+  if (item.type === 'social') return item.platform === 'Instagram' ? 'photo_camera' : 'public'
+  return 'insert_drive_file'
+}
+
+function isInstagramReel(item) {
+  return item.type === 'social' && item.platform === 'Instagram' && item.contentKind === 'Reel'
+}
+
+function inferSocialContentKind(url) {
+  try {
+    const parsedUrl = new URL(url)
+    const firstPart = parsedUrl.pathname.split('/').filter(Boolean)[0]?.toLowerCase()
+    if (['reel', 'reels'].includes(firstPart)) return 'Reel'
+    if (firstPart === 'p') return 'Post'
+    if (firstPart === 'stories') return 'Story'
+    if (firstPart === 'tv') return 'Video'
+  } catch {
+    return 'link'
+  }
+  return 'link'
+}
+
+function getInstagramEmbedUrl(item) {
+  try {
+    const parsedUrl = new URL(item.url)
+    const host = parsedUrl.hostname.toLowerCase().replace(/^www\./, '')
+    const parts = parsedUrl.pathname.split('/').filter(Boolean)
+    if (
+      (host !== 'instagram.com' && !host.endsWith('.instagram.com')) ||
+      !['reel', 'reels'].includes((parts[0] || '').toLowerCase()) ||
+      !parts[1]
+    ) {
+      return ''
+    }
+    return `https://www.instagram.com/reel/${encodeURIComponent(parts[1])}/embed/`
+  } catch {
+    return ''
+  }
+}
+
+function getItemDescription(item) {
+  if (item.fileUnavailable) return 'File unavailable'
+  if (item.type === 'youtube') return 'YouTube video'
+  if (item.type === 'social') return `${item.platform} ${item.contentKind || 'link'}`
+  return item.fileType
 }
 
 function formatDate(value) {
@@ -376,3 +443,23 @@ async function showInFolder() {
   }
 }
 </script>
+
+<style scoped>
+.reel-thumbnail {
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  flex: 0 0 52px;
+  border-radius: 8px;
+  background: #eee;
+}
+
+.reel-thumbnail iframe {
+  width: 300px;
+  height: 440px;
+  border: 0;
+  pointer-events: none;
+  transform: scale(0.18);
+  transform-origin: top left;
+}
+</style>

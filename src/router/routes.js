@@ -17,6 +17,11 @@ const routes = [
         meta: { requiresAuth: true },
       },
       {
+        path: 'add-social-link',
+        component: () => import('pages/AddSocialLinkPage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         path: 'gallery',
         component: () => import('pages/GalleryPage.vue'),
         meta: { requiresAuth: true },
