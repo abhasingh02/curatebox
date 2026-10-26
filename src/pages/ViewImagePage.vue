@@ -6,13 +6,30 @@
 
     <template v-else-if="record">
       <q-card flat bordered class="q-pa-md">
-        <q-banner v-if="fileUnavailable" class="bg-orange-1 text-dark q-mb-md" rounded>
-          This file is no longer available on this device. You can remove its saved entry from the
-          gallery.
-        </q-banner>
+        <div v-if="record.type === 'social'" class="q-pa-md">
+          <div class="row items-center q-gutter-sm q-mb-md">
+            <q-icon
+              :name="record.platform === 'Instagram' ? 'photo_camera' : 'public'"
+              color="primary"
+              size="48px"
+            />
+            <div>
+              <div class="text-h6">{{ record.name }}</div>
+              <div class="text-caption text-grey">{{ record.platform }} link</div>
+              <div class="text-caption text-grey">{{ record.category || 'Uncategorized' }}</div>
+            </div>
+          </div>
+          <a :href="record.url" target="_blank" rel="noopener noreferrer">
+            <q-btn
+              :label="`Open ${record.platform}`"
+              color="primary"
+              icon="open_in_new"
+            />
+          </a>
+        </div>
 
         <!-- YouTube Video Display -->
-        <div v-if="record.type === 'youtube'">
+        <div v-else-if="record.type === 'youtube'">
           <div class="video-container q-mb-md">
             <iframe
               :src="`https://www.youtube.com/embed/${record.videoId}`"
@@ -101,7 +118,7 @@ onMounted(async () => {
 
     if (data) {
       record.value = data
-      if (data.type !== 'youtube' && data.file) {
+      if (data.type !== 'youtube' && data.type !== 'social' && data.file) {
         try {
           const raw = await readPrivateFile(data.file)
           previewUrl.value = `data:${data.mimeType};base64,${raw}`
@@ -114,7 +131,7 @@ onMounted(async () => {
             message: 'This file is no longer available on this device.',
           })
         }
-      } else if (data.type !== 'youtube') {
+      } else if (data.type !== 'youtube' && data.type !== 'social') {
         fileUnavailable.value = true
       }
     }

@@ -40,6 +40,18 @@
         <q-item
           clickable
           v-ripple
+          @click="navigate('/add-social-link')"
+          :active="route.path === '/add-social-link'"
+        >
+          <q-item-section avatar>
+            <q-icon name="link" />
+          </q-item-section>
+          <q-item-section>Save Instagram / Facebook</q-item-section>
+        </q-item>
+
+        <q-item
+          clickable
+          v-ripple
           @click="navigate('/categories')"
           :active="route.path === '/categories'"
         >
