@@ -1,8 +1,12 @@
 <template>
   <q-layout view="lHh Lpr lFf">
-    <q-drawer v-model="drawerOpen" show-if-above bordered>
-      <q-toolbar>
-        <q-toolbar-title>Menu</q-toolbar-title>
+    <q-drawer v-model="drawerOpen" show-if-above bordered :width="280">
+      <q-toolbar class="drawer-brand">
+        <q-img src="icons/curatebox-logo.svg" alt="" width="42px" height="42px" />
+        <q-toolbar-title class="row items-center no-wrap q-gutter-sm text-weight-bold">
+          <q-img src="icons/curatebox-logo.svg" alt="" width="34px" height="34px" />
+          <span>CurateBox</span>
+        </q-toolbar-title>
       </q-toolbar>
 
       <q-list separator inset>
@@ -46,7 +50,7 @@
           <q-item-section avatar>
             <q-icon name="link" />
           </q-item-section>
-          <q-item-section>Save Instagram / Facebook</q-item-section>
+          <q-item-section>Save a link</q-item-section>
         </q-item>
 
         <q-item
@@ -120,7 +124,7 @@
           @click="$router.back()"
         />
 
-        <q-toolbar-title>Curate Box</q-toolbar-title>
+        <q-toolbar-title class="text-weight-bold">CurateBox</q-toolbar-title>
       </q-toolbar>
     </q-header>
 

@@ -52,7 +52,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { getImages, saveImage } from 'src/db/vaultDB'
@@ -80,16 +80,21 @@ function onCategoriesUpdated() {
 
 onMounted(() => {
   void loadCategories()
-  if (typeof route.query.url === 'string') {
-    url.value = route.query.url
-    detectLink()
-  }
+  applySharedLink()
+  window.addEventListener('categories-updated', onCategoriesUpdated)
+})
+
+watch(() => [route.query.url, route.query.shared], applySharedLink)
+
+function applySharedLink() {
+  if (typeof route.query.url !== 'string') return
+  url.value = route.query.url
+  detectLink()
   if (typeof route.query.title === 'string') {
     title.value = route.query.title
     titleEdited.value = true
   }
-  window.addEventListener('categories-updated', onCategoriesUpdated)
-})
+}
 
 onBeforeUnmount(() => {
   window.removeEventListener('categories-updated', onCategoriesUpdated)
@@ -131,7 +136,6 @@ function parseSocialUrl(value) {
   } catch {
     return null
   }
-  return null
 }
 
 function getInstagramLinkKind(parts) {

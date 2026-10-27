@@ -1,6 +1,7 @@
 package org.capacitor.quasar.app;
 
 import android.content.ContentResolver;
+import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -20,6 +21,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 @CapacitorPlugin(name = "ShareReceiver")
 public class ShareReceiverPlugin extends Plugin {
@@ -41,11 +43,15 @@ public class ShareReceiverPlugin extends Plugin {
 
         JSObject result = pendingShare;
         pendingShare = null;
-        call.resolve(result);
+        if (result != null) {
+            getActivity().setIntent(new Intent());
+        }
+        call.resolve(result == null ? new JSObject() : result);
     }
 
     @Override
     public void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
         if (!isShareIntent(intent)) return;
 
         try {
@@ -66,7 +72,7 @@ public class ShareReceiverPlugin extends Plugin {
 
     private JSObject createSharePayload(Intent intent) throws IOException {
         JSObject payload = new JSObject();
-        payload.put("id", System.currentTimeMillis());
+        payload.put("id", UUID.randomUUID().toString());
         payload.put("text", getSharedText(intent));
         payload.put("subject", intent.getStringExtra(Intent.EXTRA_SUBJECT));
 
@@ -106,6 +112,13 @@ public class ShareReceiverPlugin extends Plugin {
                 sharedUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             }
             if (sharedUri != null) uris.add(sharedUri);
+        }
+        ClipData clipData = intent.getClipData();
+        if (clipData != null) {
+            for (int index = 0; index < clipData.getItemCount(); index++) {
+                Uri uri = clipData.getItemAt(index).getUri();
+                if (uri != null) uris.add(uri);
+            }
         }
         return uris;
     }
