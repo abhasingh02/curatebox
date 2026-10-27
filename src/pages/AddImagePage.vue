@@ -58,6 +58,7 @@ import { useQuasar } from 'quasar'
 import { pickImage, savePrivateFile, removePrivateFile } from 'src/services/fileService'
 import { getImages, saveImage, deleteImage } from 'src/db/vaultDB'
 import { getAssignableCategoryOptions } from 'src/services/categoryService'
+import { consumePendingSharedFiles } from 'src/services/shareReceiver'
 
 const router = useRouter()
 const $q = useQuasar()
@@ -101,6 +102,16 @@ async function loadCategories() {
 
 onMounted(() => {
   void loadCategories()
+  file.value = consumePendingSharedFiles().map((sharedFile) => {
+    const binary = atob(sharedFile.base64)
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index)
+    }
+    return new File([bytes], sharedFile.name, {
+      type: sharedFile.mimeType || 'application/octet-stream',
+    })
+  })
 })
 
 async function add() {
