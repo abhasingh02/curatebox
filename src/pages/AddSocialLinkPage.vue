@@ -3,14 +3,14 @@
     <q-form @submit.prevent="saveLink" class="q-gutter-md">
       <q-card flat bordered>
         <q-card-section>
-          <div class="text-h6 q-mb-md">Save Instagram or Facebook link</div>
+          <div class="text-h6 q-mb-md">Save a shared link</div>
 
           <q-input
             v-model="url"
-            label="Instagram or Facebook URL"
+            label="Link URL"
             outlined
             dense
-            placeholder="https://www.instagram.com/... or https://www.facebook.com/..."
+            placeholder="https://..."
             :rules="[(value) => !!value || 'Link is required']"
             @update:model-value="detectLink"
           />
@@ -53,12 +53,13 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { getImages, saveImage } from 'src/db/vaultDB'
 import { getAssignableCategoryOptions } from 'src/services/categoryService'
 
 const router = useRouter()
+const route = useRoute()
 const $q = useQuasar()
 
 const url = ref('')
@@ -79,6 +80,14 @@ function onCategoriesUpdated() {
 
 onMounted(() => {
   void loadCategories()
+  if (typeof route.query.url === 'string') {
+    url.value = route.query.url
+    detectLink()
+  }
+  if (typeof route.query.title === 'string') {
+    title.value = route.query.title
+    titleEdited.value = true
+  }
   window.addEventListener('categories-updated', onCategoriesUpdated)
 })
 
@@ -118,6 +127,7 @@ function parseSocialUrl(value) {
     if (host === 'instagr.am' || host.endsWith('.instagr.am')) {
       return { platform: 'Instagram', kind: getInstagramLinkKind(pathParts), pathParts }
     }
+    return { platform: 'Website', kind: 'Link', pathParts }
   } catch {
     return null
   }
@@ -181,7 +191,7 @@ async function saveLink() {
   if (!parsed) {
     $q.notify({
       type: 'negative',
-      message: 'Enter a valid Instagram or Facebook link.',
+      message: 'Enter a valid web link.',
     })
     return
   }

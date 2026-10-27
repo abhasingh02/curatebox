@@ -74,12 +74,13 @@
 </template>
 
 <script setup>
-import { ref, toRaw } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, toRaw, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { saveImage } from 'src/db/vaultDB'
 
 const router = useRouter()
+const route = useRoute()
 const $q = useQuasar()
 
 const url = ref('')
@@ -90,6 +91,19 @@ const description = ref('')
 const saving = ref(false)
 
 const categories = ['All', 'Favorites', 'Personal', 'Work', 'Travel', 'Tutorials']
+
+onMounted(() => {
+  const sharedUrl = route.query.url
+  if (typeof sharedUrl === 'string') {
+    url.value = sharedUrl
+    extractVideoId()
+  }
+  if (typeof route.query.title === 'string') {
+    title.value = route.query.title
+  } else if (videoId.value) {
+    title.value = 'YouTube video'
+  }
+})
 
 function extractVideoId() {
   const input = url.value.trim()
