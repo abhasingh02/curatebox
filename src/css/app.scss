@@ -1,1 +1,97 @@
 // app global css in SCSS form
+
+body {
+  color: #14283a;
+  background: #f2f7fa;
+}
+
+.q-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px clamp(16px, 4vw, 36px);
+}
+
+.q-header {
+  color: #fff;
+  background: #071426;
+  box-shadow: 0 4px 20px rgb(7 20 38 / 16%);
+}
+
+.q-header .q-toolbar {
+  min-height: 64px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.q-drawer {
+  background: #fff;
+  border-color: #e4edf3 !important;
+}
+
+.q-drawer .q-toolbar {
+  min-height: 72px;
+  padding: 0 22px;
+  color: #071426;
+}
+
+.q-drawer .q-item {
+  min-height: 46px;
+  margin: 3px 12px;
+  border-radius: 12px;
+  color: #526579;
+}
+
+.q-drawer .q-item--active {
+  color: #087ba2;
+  background: #e8f8fd;
+  font-weight: 600;
+}
+
+.q-card {
+  border-color: #e2ebf1;
+  border-radius: 18px;
+  box-shadow: 0 8px 26px rgb(18 49 72 / 5%);
+}
+
+.q-card--bordered {
+  border-color: #e2ebf1;
+}
+
+.q-field--outlined .q-field__control:before {
+  border-color: #d7e3eb;
+}
+
+.q-field--outlined.q-field--focused .q-field__control:after {
+  border-width: 2px;
+}
+
+.q-btn {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.q-btn:not(.q-btn--flat):not(.q-btn--outline):not(.q-btn--round) {
+  box-shadow: 0 4px 12px rgb(0 180 235 / 16%);
+}
+
+.text-grey {
+  color: #74879a !important;
+}
+
+.page-heading {
+  color: #071426;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+
+@media (max-width: 599px) {
+  .q-page {
+    padding: 20px 16px 88px;
+  }
+
+  .q-header .q-toolbar {
+    min-height: 58px;
+    padding: 0 12px;
+  }
+}

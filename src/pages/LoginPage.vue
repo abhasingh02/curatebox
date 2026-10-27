@@ -1,8 +1,14 @@
 <template>
   <q-page class="flex flex-center">
-    <q-card v-if="!checking" style="width: 350px">
-      <q-card-section>
-        <div class="text-h6 text-center">🔒 Curate Box</div>
+    <q-card v-if="!checking" class="login-card">
+      <q-card-section class="login-brand">
+        <div class="text-h6 text-center row items-center justify-center q-gutter-sm">
+          <q-img src="icons/curatebox-logo.svg" alt="" width="62px" height="62px" />
+          <div class="text-left">
+            <div class="text-h5 text-weight-bold">CurateBox</div>
+            <div class="text-caption">Your personal save space</div>
+          </div>
+        </div>
       </q-card-section>
 
       <q-card-section>
@@ -94,3 +100,24 @@ async function submit() {
   }
 }
 </script>
+
+<style scoped>
+.login-card {
+  width: min(100% - 32px, 390px);
+  overflow: hidden;
+}
+
+.login-brand {
+  padding: 28px 24px;
+  color: #fff;
+  background: linear-gradient(120deg, #071426, #0d2940);
+}
+
+.login-brand .text-caption {
+  color: #b9d1e0;
+}
+
+.login-card :deep(.q-card__section):not(.login-brand) {
+  padding: 24px;
+}
+</style>

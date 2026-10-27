@@ -51,8 +51,8 @@
 </template>
 
 <script setup>
-import { ref, toRaw, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, toRaw, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 
 import { pickImage, savePrivateFile, removePrivateFile } from 'src/services/fileService'
@@ -61,6 +61,7 @@ import { getAssignableCategoryOptions } from 'src/services/categoryService'
 import { consumePendingSharedFiles } from 'src/services/shareReceiver'
 
 const router = useRouter()
+const route = useRoute()
 const $q = useQuasar()
 const saving = ref(false)
 const file = ref([])
@@ -102,7 +103,23 @@ async function loadCategories() {
 
 onMounted(() => {
   void loadCategories()
+  loadPendingSharedFiles()
+})
+
+watch(
+  () => route.query.shared,
+  () => loadPendingSharedFiles(),
+)
+
+function loadPendingSharedFiles() {
   file.value = consumePendingSharedFiles().map((sharedFile) => {
+    if (sharedFile instanceof File) return sharedFile
+    if (sharedFile.blob instanceof Blob) {
+      return new File([sharedFile.blob], sharedFile.name, {
+        type: sharedFile.type || sharedFile.mimeType || 'application/octet-stream',
+      })
+    }
+
     const binary = atob(sharedFile.base64)
     const bytes = new Uint8Array(binary.length)
     for (let index = 0; index < binary.length; index += 1) {
@@ -112,7 +129,7 @@ onMounted(() => {
       type: sharedFile.mimeType || 'application/octet-stream',
     })
   })
-})
+}
 
 async function add() {
   const selectedFiles = Array.isArray(file.value) ? file.value : file.value ? [file.value] : []

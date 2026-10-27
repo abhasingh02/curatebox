@@ -1,6 +1,18 @@
 <template>
-  <q-page padding>
-    <div class="row items-center q-col-gutter-sm q-mb-md">
+  <q-page class="gallery-page">
+    <section class="gallery-intro q-mb-lg">
+      <div>
+        <div class="text-overline">YOUR PERSONAL LIBRARY</div>
+        <h1 class="page-heading q-my-none">Everything you save, in one place.</h1>
+        <div class="intro-caption">Links, videos and files — neatly kept in your CurateBox.</div>
+      </div>
+      <div class="intro-count">
+        <span>{{ filteredItems.length }}</span>
+        <small>{{ filteredItems.length === 1 ? 'saved item' : 'saved items' }}</small>
+      </div>
+    </section>
+
+    <div class="gallery-filters row items-center q-col-gutter-sm q-mb-lg">
       <div class="col-12 col-sm-auto">
         <q-select
           v-model="filterBy"
@@ -25,9 +37,15 @@
           style="min-width: 180px"
         />
       </div>
-      <div class="col-auto">
-        <q-btn flat label="Clear" @click="resetFilters" />
-        <q-btn color="red" flat label="show in folder" @click="showInFolder" />
+      <div class="col-auto row items-center q-gutter-xs">
+        <q-btn flat color="secondary" icon="restart_alt" label="Clear" @click="resetFilters" />
+        <q-btn
+          flat
+          color="primary"
+          icon="folder_open"
+          label="Show in folder"
+          @click="showInFolder"
+        />
       </div>
     </div>
 
@@ -35,12 +53,16 @@
       <q-spinner color="primary" size="3em" />
     </div>
 
-    <div v-else-if="filteredItems.length === 0" class="text-center text-grey q-pa-xl">
-      No items found. Add files or YouTube videos to get started.
+    <div v-else-if="filteredItems.length === 0" class="empty-gallery text-center q-pa-xl">
+      <q-avatar size="76px" color="blue-1" text-color="primary" icon="inventory_2" />
+      <div class="text-h6 page-heading q-mt-md">Your box is ready</div>
+      <div class="text-body2 text-grey q-mt-sm">
+        No items here yet. Save a link, video or file to get started.
+      </div>
     </div>
 
     <div v-else class="column q-gutter-md">
-      <q-card v-for="group in groupedItems" :key="group.key" flat bordered>
+      <q-card v-for="group in groupedItems" :key="group.key" flat bordered class="gallery-group">
         <q-card-section
           class="row items-center q-pb-sm"
           :class="{ 'cursor-pointer': group.key }"
@@ -57,7 +79,7 @@
             size="28px"
           />
           <div class="q-ml-sm col">
-            <div class="text-h6">{{ group.name }}</div>
+            <div class="text-subtitle1 text-weight-bold">{{ group.name }}</div>
             <div class="text-caption text-grey">
               {{ group.items.length }} {{ group.items.length === 1 ? 'item' : 'items' }}
             </div>
@@ -155,11 +177,16 @@
     <q-page-sticky position="bottom-right" :offset="[18, 18]">
       <q-fab color="primary" icon="add" direction="up">
         <q-fab-action color="primary" icon="upload_file" label="Add Files" to="/add" />
-        <q-fab-action color="red" icon="smart_display" label="Add YouTube" to="/add-youtube" />
         <q-fab-action
-          color="blue"
+          color="secondary"
+          icon="smart_display"
+          label="Add YouTube"
+          to="/add-youtube"
+        />
+        <q-fab-action
+          color="secondary"
           icon="link"
-          label="Add Instagram / Facebook"
+          label="Add a link"
           to="/add-social-link"
         />
       </q-fab>
@@ -451,7 +478,7 @@ async function showInFolder() {
   overflow: hidden;
   flex: 0 0 52px;
   border-radius: 8px;
-  background: #eee;
+  background: #e8f1f6;
 }
 
 .reel-thumbnail iframe {
@@ -461,5 +488,108 @@ async function showInFolder() {
   pointer-events: none;
   transform: scale(0.18);
   transform-origin: top left;
+}
+
+.gallery-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(22px, 4vw, 36px);
+  color: #fff;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 90% 12%, rgb(0 180 235 / 25%), transparent 32%),
+    linear-gradient(120deg, #071426, #0d2940);
+  box-shadow: 0 16px 34px rgb(7 20 38 / 13%);
+}
+
+.gallery-intro .text-overline {
+  color: #69d6ff;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.gallery-intro .page-heading {
+  max-width: 620px;
+  margin-top: 6px;
+  color: #fff;
+  font-size: clamp(1.7rem, 3.8vw, 2.45rem);
+  line-height: 1.12;
+}
+
+.intro-caption {
+  margin-top: 12px;
+  color: #c1d1df;
+}
+
+.intro-count {
+  display: grid;
+  min-width: 130px;
+  padding: 18px;
+  text-align: center;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 8%);
+}
+
+.intro-count span {
+  color: #69d6ff;
+  font-size: 2rem;
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.intro-count small {
+  margin-top: 5px;
+  color: #d2e0eb;
+}
+
+.gallery-filters {
+  padding: 14px;
+  border: 1px solid #e2ebf1;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.gallery-group {
+  overflow: hidden;
+}
+
+.gallery-group .q-card__section {
+  padding: 18px 20px;
+}
+
+.gallery-group .q-item {
+  min-height: 76px;
+  padding: 12px 20px;
+  transition: background-color 160ms ease;
+}
+
+.gallery-group .q-item:hover {
+  background: #f5fbfd;
+}
+
+.empty-gallery {
+  padding: 52px 24px;
+  border: 1px dashed #cbdbe5;
+  border-radius: 20px;
+  background: rgb(255 255 255 / 72%);
+}
+
+@media (max-width: 599px) {
+  .gallery-intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .intro-count {
+    min-width: 110px;
+    padding: 12px 18px;
+  }
+
+  .gallery-filters .col-12 {
+    width: 100%;
+  }
 }
 </style>

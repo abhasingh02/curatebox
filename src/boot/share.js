@@ -1,13 +1,17 @@
 import { boot } from 'quasar/wrappers'
 import { Notify } from 'quasar'
+import { Capacitor } from '@capacitor/core'
 
 import { isUnlocked } from 'src/router/authGuard'
-import { getShareReceiver, setPendingSharedFiles } from 'src/services/shareReceiver'
+import {
+  consumePwaSharedPayload,
+  getShareReceiver,
+  setPendingSharedFiles,
+} from 'src/services/shareReceiver'
 
 export default boot(({ router }) => {
-  const shareReceiver = getShareReceiver()
   const processedShareIds = new Set()
-  let queuedShare = null
+  const queuedShares = []
   let navigationInProgress = false
 
   function findSharedUrl(text) {
@@ -37,20 +41,24 @@ export default boot(({ router }) => {
   }
 
   async function openQueuedShare() {
-    if (!queuedShare || !isUnlocked || navigationInProgress) return
+    if (queuedShares.length === 0 || !isUnlocked || navigationInProgress) return
 
-    const share = queuedShare
-    queuedShare = null
+    const share = queuedShares.shift()
     navigationInProgress = true
     try {
       const files = Array.isArray(share.files) ? share.files : []
       if (files.length > 0) {
         setPendingSharedFiles(files)
-        await router.replace('/add')
+        await router.replace({ path: '/add', query: { shared: String(share.id) } })
         return
       }
 
-      const text = typeof share.text === 'string' ? share.text.trim() : ''
+      const text =
+        typeof share.url === 'string' && share.url.trim()
+          ? share.url.trim()
+          : typeof share.text === 'string'
+            ? share.text.trim()
+            : ''
       const sharedUrl = findSharedUrl(text)
       if (sharedUrl) {
         const host = new URL(sharedUrl).hostname.toLowerCase().replace(/^www\./, '')
@@ -65,7 +73,10 @@ export default boot(({ router }) => {
           path: isYouTube ? '/add-youtube' : '/add-social-link',
           query: {
             url: sharedUrl,
-            ...(share.subject ? { title: share.subject } : {}),
+            shared: String(share.id),
+            ...((share.subject || share.title)
+              ? { title: share.subject || share.title }
+              : {}),
           },
         })
         return
@@ -73,10 +84,18 @@ export default boot(({ router }) => {
 
       if (text) {
         setPendingSharedFiles([createTextFile(text, share.subject)])
-        await router.replace('/add')
+        await router.replace({ path: '/add', query: { shared: String(share.id) } })
       }
+    } catch (error) {
+      Notify.create({
+        type: 'negative',
+        message: error?.message || 'Could not open shared content.',
+      })
     } finally {
       navigationInProgress = false
+      if (queuedShares.length > 0) {
+        void openQueuedShare()
+      }
     }
   }
 
@@ -85,7 +104,7 @@ export default boot(({ router }) => {
     const shareId = String(share.id)
     if (processedShareIds.has(shareId)) return
     processedShareIds.add(shareId)
-    queuedShare = share
+    queuedShares.push(share)
     void openQueuedShare()
   }
 
@@ -93,18 +112,52 @@ export default boot(({ router }) => {
     void openQueuedShare()
   })
 
-  void (async () => {
-    try {
-      await shareReceiver.addListener('shareReceived', receiveShare)
-      await shareReceiver.addListener('shareError', ({ message }) => {
-        Notify.create({ type: 'negative', message: message || 'Could not open shared content.' })
+  function receivePwaShareFromLaunch() {
+    const query = new URLSearchParams(window.location.search)
+    const shareId = query.get('share-target')
+    if (!shareId) return
+
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`)
+    if (shareId === '1') {
+      receiveShare({
+        id: `web-${Date.now()}`,
+        title: query.get('title') || '',
+        text: query.get('text') || '',
+        url: query.get('url') || '',
+        files: [],
       })
-      receiveShare(await shareReceiver.getPendingShare())
-    } catch (error) {
-      Notify.create({
-        type: 'negative',
-        message: error?.message || 'Could not receive shared content.',
-      })
+      return
     }
-  })()
+
+    void consumePwaSharedPayload(shareId)
+      .then((share) => {
+        if (share) receiveShare(share)
+      })
+      .catch((error) => {
+        Notify.create({
+          type: 'negative',
+          message: error?.message || 'Could not read the shared content.',
+        })
+      })
+  }
+
+  receivePwaShareFromLaunch()
+
+  if (Capacitor.isNativePlatform()) {
+    const shareReceiver = getShareReceiver()
+    void (async () => {
+      try {
+        await shareReceiver.addListener('shareReceived', receiveShare)
+        await shareReceiver.addListener('shareError', ({ message }) => {
+          Notify.create({ type: 'negative', message: message || 'Could not open shared content.' })
+        })
+        receiveShare(await shareReceiver.getPendingShare())
+      } catch (error) {
+        Notify.create({
+          type: 'negative',
+          message: error?.message || 'Could not receive shared content.',
+        })
+      }
+    })()
+  }
 })

@@ -74,7 +74,7 @@
 </template>
 
 <script setup>
-import { ref, toRaw, onMounted } from 'vue'
+import { ref, toRaw, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { saveImage } from 'src/db/vaultDB'
@@ -93,17 +93,23 @@ const saving = ref(false)
 const categories = ['All', 'Favorites', 'Personal', 'Work', 'Travel', 'Tutorials']
 
 onMounted(() => {
+  applySharedLink()
+})
+
+watch(() => [route.query.url, route.query.shared], applySharedLink)
+
+function applySharedLink() {
   const sharedUrl = route.query.url
-  if (typeof sharedUrl === 'string') {
-    url.value = sharedUrl
-    extractVideoId()
-  }
+  if (typeof sharedUrl !== 'string') return
+
+  url.value = sharedUrl
+  extractVideoId()
   if (typeof route.query.title === 'string') {
     title.value = route.query.title
   } else if (videoId.value) {
     title.value = 'YouTube video'
   }
-})
+}
 
 function extractVideoId() {
   const input = url.value.trim()
