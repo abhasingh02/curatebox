@@ -25,13 +25,13 @@
         <q-item
           clickable
           v-ripple
-          @click="navigate('/add-youtube')"
-          :active="route.path === '/add-youtube'"
+          @click="navigate('/add-link')"
+          :active="route.path === '/add-link'"
         >
           <q-item-section avatar>
-            <q-icon name="smart_display" />
+            <q-icon name="link" />
           </q-item-section>
-          <q-item-section>Save YouTube video</q-item-section>
+          <q-item-section>Save a link</q-item-section>
         </q-item>
 
         <q-item clickable v-ripple @click="navigate('/add')" :active="route.path === '/add'">
@@ -39,18 +39,6 @@
             <q-icon name="upload_file" />
           </q-item-section>
           <q-item-section>Save files</q-item-section>
-        </q-item>
-
-        <q-item
-          clickable
-          v-ripple
-          @click="navigate('/add-social-link')"
-          :active="route.path === '/add-social-link'"
-        >
-          <q-item-section avatar>
-            <q-icon name="link" />
-          </q-item-section>
-          <q-item-section>Save a link</q-item-section>
         </q-item>
 
         <q-item

@@ -61,16 +61,8 @@ export default boot(({ router }) => {
             : ''
       const sharedUrl = findSharedUrl(text)
       if (sharedUrl) {
-        const host = new URL(sharedUrl).hostname.toLowerCase().replace(/^www\./, '')
-        const isYouTube =
-          host === 'youtu.be' ||
-          host === 'youtube.com' ||
-          host.endsWith('.youtube.com') ||
-          host === 'youtube-nocookie.com' ||
-          host.endsWith('.youtube-nocookie.com')
-
         await router.replace({
-          path: isYouTube ? '/add-youtube' : '/add-social-link',
+          path: '/add-link',
           query: {
             url: sharedUrl,
             shared: String(share.id),

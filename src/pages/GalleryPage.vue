@@ -173,22 +173,11 @@
       </q-card>
     </div>
 
-    <!-- Speed dial to add files or YouTube videos -->
+    <!-- Speed dial to add files or links -->
     <q-page-sticky position="bottom-right" :offset="[18, 18]">
       <q-fab color="primary" icon="add" direction="up">
         <q-fab-action color="primary" icon="upload_file" label="Add Files" to="/add" />
-        <q-fab-action
-          color="secondary"
-          icon="smart_display"
-          label="Add YouTube"
-          to="/add-youtube"
-        />
-        <q-fab-action
-          color="secondary"
-          icon="link"
-          label="Add a link"
-          to="/add-social-link"
-        />
+        <q-fab-action color="secondary" icon="link" label="Add a link" to="/add-link" />
       </q-fab>
     </q-page-sticky>
   </q-page>

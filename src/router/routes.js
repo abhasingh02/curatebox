@@ -12,14 +12,17 @@ const routes = [
         component: () => import('pages/LoginPage.vue'),
       },
       {
-        path: 'add-youtube',
-        component: () => import('pages/AddYoutubePage.vue'),
+        path: 'add-link',
+        component: () => import('pages/AddLinkPage.vue'),
         meta: { requiresAuth: true },
       },
       {
+        path: 'add-youtube',
+        redirect: (to) => ({ path: '/add-link', query: to.query, hash: to.hash }),
+      },
+      {
         path: 'add-social-link',
-        component: () => import('pages/AddSocialLinkPage.vue'),
-        meta: { requiresAuth: true },
+        redirect: (to) => ({ path: '/add-link', query: to.query, hash: to.hash }),
       },
       {
         path: 'gallery',
