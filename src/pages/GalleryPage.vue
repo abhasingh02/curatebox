@@ -42,12 +42,61 @@
         <q-btn
           flat
           color="primary"
-          icon="folder_open"
-          label="Show in folder"
+          :icon="Capacitor.isNativePlatform() ? 'folder_open' : 'info'"
+          :label="Capacitor.isNativePlatform() ? 'Show in folder' : 'Show saved location'"
           @click="showInFolder"
         />
       </div>
     </div>
+
+    <q-dialog v-model="showBrowserStorageInfo">
+      <q-card style="width: 560px; max-width: 90vw">
+        <q-card-section>
+          <div class="text-h6">Where your files are saved</div>
+        </q-card-section>
+
+        <q-card-section class="q-pt-none">
+          <p>
+            Web files are stored in this website's private browser storage (IndexedDB), not in a
+            folder on your computer. They are available in this browser profile when you use this
+            website.
+          </p>
+          <div class="text-subtitle2 q-mb-sm">Saved files by category</div>
+          <div v-if="browserStoredFileGroups.length" class="column q-gutter-md">
+            <section v-for="group in browserStoredFileGroups" :key="group.category">
+              <div class="text-subtitle2 q-mb-xs">
+                {{ group.category }}
+                <span class="text-caption text-grey">({{ group.files.length }})</span>
+              </div>
+              <q-list bordered separator>
+                <q-item
+                  v-for="file in group.files"
+                  :key="file.id"
+                  clickable
+                  v-ripple
+                  @click="downloadBrowserFile(file)"
+                >
+                  <q-item-section>
+                    <q-item-label>{{ file.name }}</q-item-label>
+                    <q-item-label caption>{{ file.file }}</q-item-label>
+                  </q-item-section>
+                  <q-item-section side>
+                    <q-icon name="file_download" color="primary" />
+                  </q-item-section>
+                </q-item>
+              </q-list>
+            </section>
+          </div>
+          <div v-else class="text-grey">
+            No saved files are currently in the gallery.
+          </div>
+        </q-card-section>
+
+        <q-card-actions align="right">
+          <q-btn flat label="Close" color="primary" v-close-popup />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <div v-if="loading" class="flex flex-center q-pa-xl">
       <q-spinner color="primary" size="3em" />
@@ -187,6 +236,7 @@
 import { ref, computed, onMounted, toRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
+import { Capacitor } from '@capacitor/core'
 
 import { getImages, deleteImage, saveImage } from 'src/db/vaultDB'
 import {
@@ -208,6 +258,20 @@ const collectionFilter = ref('')
 const menuOpenId = ref(null)
 const expandedGroups = ref(new Set())
 const categoryFilterNames = ref([])
+const showBrowserStorageInfo = ref(false)
+const browserStoredFiles = ref([])
+
+const browserStoredFileGroups = computed(() => {
+  const groups = new Map()
+  for (const file of browserStoredFiles.value) {
+    const category = file.category || 'Uncategorized'
+    if (!groups.has(category)) groups.set(category, [])
+    groups.get(category).push(file)
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([category, files]) => ({ category, files }))
+})
 
 const filterOptions = computed(() => {
   const quick = [
@@ -452,10 +516,41 @@ function handleMenuToggle(item, isOpen) {
 }
 
 async function showInFolder() {
+  if (!Capacitor.isNativePlatform()) {
+    browserStoredFiles.value = items.value.filter((item) => item.file)
+    showBrowserStorageInfo.value = true
+    return
+  }
+
   try {
     await openPrivateFolder()
   } catch (err) {
     $q.notify({ type: 'negative', message: err.message || 'Could not open folder.' })
+  }
+}
+
+async function downloadBrowserFile(file) {
+  try {
+    const base64 = await readPrivateFile(file.file)
+    const binary = atob(base64)
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index)
+    }
+
+    const blob = new Blob([bytes], { type: file.mimeType || 'application/octet-stream' })
+    const downloadUrl = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.download = file.name || 'saved-file'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
+  } catch (error) {
+    console.error(`Could not download saved file: ${file.name || file.file}`, error)
+    $q.notify({
+      type: 'negative',
+      message: `Could not download ${file.name || 'this file'}.`,
+    })
   }
 }
 </script>
