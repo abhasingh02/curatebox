@@ -5,8 +5,8 @@
   "display": "standalone",
   "background_color": "#071426",
   "theme_color": "#071426",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "icons": [
     {
       "src": "icons/curatebox-192.png",
@@ -21,7 +21,7 @@
     }
   ],
   "share_target": {
-    "action": "/share-target",
+    "action": "./share-target",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
