@@ -21,20 +21,39 @@
 import { ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 
-import { getUserProfile, saveUserProfile } from 'src/services/userService'
+import { useAuthStore } from 'src/stores/auth'
 
 const $q = useQuasar()
+const authStore = useAuthStore()
 const name = ref('')
 const email = ref('')
 
 onMounted(async () => {
-  const profile = await getUserProfile()
-  name.value = profile.name || ''
-  email.value = profile.email || ''
+  try {
+    await authStore.initAuth()
+    const profile = await authStore.initProfile()
+    name.value = profile.name
+    email.value = profile.email
+  } catch (error) {
+    $q.notify({
+      type: 'negative',
+      message: error?.message || 'Unable to load your profile.',
+    })
+  }
 })
 
 async function saveProfile() {
-  await saveUserProfile({ name: name.value.trim(), email: email.value.trim() })
-  $q.notify({ type: 'positive', message: 'Profile saved' })
+  try {
+    await authStore.updateProfile({
+      name: name.value.trim(),
+      email: email.value.trim(),
+    })
+    $q.notify({ type: 'positive', message: 'Profile saved' })
+  } catch (error) {
+    $q.notify({
+      type: 'negative',
+      message: error?.message || 'Unable to save your profile.',
+    })
+  }
 }
 </script>
