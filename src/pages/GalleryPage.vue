@@ -252,13 +252,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, toRaw } from 'vue'
+import { ref, computed, onMounted, toRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { Capacitor } from '@capacitor/core'
-import { App } from '@capacitor/app'
-import { Browser } from '@capacitor/browser'
 import { useAuthStore } from 'src/stores/auth'
+import { useJbLogin } from 'src/composables/useJbLogin'
 
 import { getImages, deleteImage, saveImage } from 'src/db/vaultDB'
 import {
@@ -274,11 +273,7 @@ import { uploadToCloud } from 'src/services/awsService'
 const router = useRouter()
 const $q = useQuasar()
 const authStore = useAuthStore()
-const isNativeApp = Capacitor.isNativePlatform()
-const JB_LOGIN_ORIGIN = 'https://jbneotech.com'
-const JB_LOGIN_ORIGINS = new Set([JB_LOGIN_ORIGIN, 'https://www.jbneotech.com'])
-const LOGIN_COMPLETE_MESSAGE = 'jbneotech-login-complete'
-const LOGIN_COMPLETE_ACK_MESSAGE = 'curatebox-login-complete-ack'
+const { openJbLogin } = useJbLogin()
 
 const loading = ref(true)
 const items = ref([])
@@ -290,8 +285,6 @@ const categoryFilterNames = ref([])
 const showBrowserStorageInfo = ref(false)
 const browserStoredFiles = ref([])
 const uploadingItemIds = ref(new Set())
-let loginPopup = null
-let appUrlOpenListener = null
 
 const browserStoredFileGroups = computed(() => {
   const groups = new Map()
@@ -383,148 +376,9 @@ function toggleGroup(key) {
 
 onMounted(async () => {
   await authStore.initAuth()
-  window.addEventListener('message', handleLoginMessage)
-  if (isNativeApp) {
-    try {
-      appUrlOpenListener = await App.addListener('appUrlOpen', handleAppUrlOpen)
-    } catch (error) {
-      console.error('Could not listen for the JB Neo Tech login return:', error)
-      $q.notify({ type: 'negative', message: 'Login return handling is unavailable.' })
-    }
-  }
-
   categoryFilterNames.value = await getAllCategoryNames()
   await loadItems()
 })
-
-onBeforeUnmount(() => {
-  window.removeEventListener('message', handleLoginMessage)
-  loginPopup = null
-  if (appUrlOpenListener) {
-    appUrlOpenListener.remove().catch((error) => {
-      console.warn('Could not remove the app URL listener:', error)
-    })
-  }
-})
-
-async function handleLoginMessage(event) {
-  if (event.data?.type !== LOGIN_COMPLETE_MESSAGE) return
-  if (!JB_LOGIN_ORIGINS.has(event.origin)) {
-    console.warn('Ignored login handoff from unexpected origin:', event.origin)
-    return
-  }
-  if (event.source !== loginPopup) {
-    console.warn('Ignored login handoff from an unexpected window.')
-    return
-  }
-
-  loginPopup = null
-  const hasVerifiedIdentity =
-    event.data?.awsVerified === true &&
-    typeof event.data.userId === 'string' &&
-    event.data.userId.trim().length > 0 &&
-    typeof event.data.email === 'string' &&
-    event.data.email.trim().length > 0
-
-  if (!hasVerifiedIdentity) {
-    acknowledgeLoginPopup(event, false)
-    $q.notify({
-      type: 'warning',
-      message: 'Returned to CurateBox, but AWS could not verify the account details.',
-    })
-    return
-  }
-
-  try {
-    const handoffUser =
-      event.data.user && typeof event.data.user === 'object' ? event.data.user : {}
-    const profile = {
-      userId: event.data.userId.trim(),
-      name: typeof handoffUser.name === 'string' ? handoffUser.name : '',
-      email: event.data.email.trim(),
-      picture: typeof handoffUser.picture === 'string' ? handoffUser.picture : '',
-      provider: typeof handoffUser.provider === 'string' ? handoffUser.provider : 'google',
-      entitlements: event.data.entitlements ?? handoffUser.entitlements ?? [],
-    }
-
-    await authStore.login(profile)
-    await authStore.fetchEntitlements()
-    acknowledgeLoginPopup(event, true)
-    $q.notify({
-      type: 'positive',
-      message: `Signed in to JB Neo Tech as ${event.data.email}.`,
-    })
-  } catch (error) {
-    acknowledgeLoginPopup(event, false)
-    console.error('Could not save the JB Neo Tech login to CurateBox:', error)
-    $q.notify({
-      type: 'negative',
-      message: error?.message || 'Could not save your JB Neo Tech account in CurateBox.',
-    })
-  }
-}
-
-function acknowledgeLoginPopup(event, success) {
-  try {
-    event.source.postMessage({ type: LOGIN_COMPLETE_ACK_MESSAGE, success }, event.origin)
-  } catch (error) {
-    console.warn('Could not confirm the JB Neo Tech login handoff:', error)
-  }
-}
-
-async function handleAppUrlOpen({ url }) {
-  try {
-    const returnUrl = new URL(url)
-    if (
-      returnUrl.protocol !== 'org.capacitor.quasar.app:' ||
-      returnUrl.hostname !== 'auth-complete'
-    ) {
-      return
-    }
-  } catch {
-    return
-  }
-
-  try {
-    await Browser.close()
-  } catch (error) {
-    console.warn('Could not close the JB Neo Tech login browser:', error)
-  }
-
-  $q.notify({
-    type: 'warning',
-    message:
-      'Returned to CurateBox, but this native login flow cannot transfer account details. Use CurateBox in a browser to link your account.',
-  })
-}
-
-async function openJbLogin() {
-  const query = new URLSearchParams({ closeAfterLogin: '1' })
-  if (isNativeApp) {
-    query.set('nativeReturn', 'curatebox')
-  } else {
-    query.set('returnOrigin', window.location.origin)
-  }
-
-  const loginUrl = `${JB_LOGIN_ORIGIN}/#/login?${query.toString()}`
-  if (isNativeApp) {
-    try {
-      await Browser.open({ url: loginUrl })
-    } catch (error) {
-      console.error('Could not open JB Neo Tech login:', error)
-      $q.notify({ type: 'negative', message: 'Could not open JB Neo Tech login.' })
-    }
-    return
-  }
-
-  loginPopup = window.open(loginUrl, 'jbneotech-login', 'popup,width=500,height=700')
-  if (!loginPopup) {
-    $q.notify({
-      type: 'warning',
-      message: 'The login popup was blocked. Allow popups for CurateBox, then try again.',
-    })
-  }
-}
 
 async function loadItems() {
   loading.value = true

@@ -31,8 +31,19 @@
             other apps or browser tabs.
           </div>
         </template>
-        <div v-else class="text-body2">
-          Sign in from the Gallery page to use your verified JB Neo Tech account in CurateBox.
+        <div v-else>
+          <div class="text-body2">
+            Sign in with your JB Neo Tech account to enable account features in CurateBox.
+          </div>
+          <q-btn
+            color="primary"
+            icon="login"
+            label="Sign in with Google"
+            class="q-mt-md"
+            :loading="loginBusy"
+            :disable="loginBusy"
+            @click="openJbLogin"
+          />
         </div>
       </q-card-section>
     </q-card>
@@ -101,9 +112,11 @@ import { activateSession } from 'src/services/sessionService'
 import { isUnlocked } from 'src/router/authGuard'
 import { getUserSetting, setUserSetting } from 'src/db/vaultDB'
 import { startCloudUploadCheckout } from 'src/services/paymentService'
+import { useJbLogin } from 'src/composables/useJbLogin'
 
 const $q = useQuasar()
 const authStore = useAuthStore()
+const { openJbLogin, loginBusy } = useJbLogin()
 const autoLock = ref(true)
 const googleUser = computed(() => authStore.user)
 const paymentBusy = ref(false)
