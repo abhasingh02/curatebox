@@ -56,18 +56,6 @@
         <q-item
           clickable
           v-ripple
-          @click="navigate('/profile')"
-          :active="route.path === '/profile'"
-        >
-          <q-item-section avatar>
-            <q-icon name="person" />
-          </q-item-section>
-          <q-item-section>Profile</q-item-section>
-        </q-item>
-
-        <q-item
-          clickable
-          v-ripple
           @click="navigate('/settings')"
           :active="route.path === '/settings'"
         >

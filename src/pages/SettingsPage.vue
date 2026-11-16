@@ -19,23 +19,32 @@
             Google is linked to your suite account. Your CurateBox vault still requires its local
             password.
           </div>
+          <q-btn
+            flat
+            color="negative"
+            label="Sign out of Google"
+            class="q-mt-sm"
+            @click="signOutOfGoogle"
+          />
+          <div class="text-caption text-grey q-mt-xs">
+            This removes the linked account from CurateBox; it does not sign you out of Google in
+            other apps or browser tabs.
+          </div>
         </template>
-        <div v-else class="text-body2">
-          Link your Google account to use the same verified identity across JB Neo Tech apps.
+        <div v-else>
+          <div class="text-body2">
+            Sign in with your JB Neo Tech account to enable account features in CurateBox.
+          </div>
+          <q-btn
+            color="primary"
+            icon="login"
+            label="Sign in with Google"
+            class="q-mt-md"
+            :loading="loginBusy"
+            :disable="loginBusy"
+            @click="openJbLogin"
+          />
         </div>
-        <div v-if="!googleUser && !isNativeApp" ref="googleButton" class="q-mt-md"></div>
-        <div v-if="isNativeApp && !googleUser" class="text-caption text-grey q-mt-sm">
-          Google account linking is available on the web.
-        </div>
-        <q-btn
-          v-if="googleUser"
-          flat
-          color="negative"
-          label="Unlink Google account"
-          class="q-mt-sm"
-          :loading="accountBusy"
-          @click="unlinkGoogleAccount"
-        />
       </q-card-section>
     </q-card>
 
@@ -63,7 +72,7 @@
           @click="subscribeToCloudUpload"
         />
         <div v-if="!googleUser && !isNativeApp" class="text-caption text-grey q-mt-sm">
-          Link a Google account before subscribing.
+          Sign in from the Gallery page before subscribing.
         </div>
       </q-card-section>
     </q-card>
@@ -93,38 +102,37 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { Capacitor } from '@capacitor/core'
 
+import { useAuthStore } from 'src/stores/auth'
 import { getAutoLockPreference, setAutoLockPreference } from 'src/services/userService'
 import { activateSession } from 'src/services/sessionService'
 import { isUnlocked } from 'src/router/authGuard'
 import { getUserSetting, setUserSetting } from 'src/db/vaultDB'
-import {
-  clearSessionToken,
-  linkGoogleAccount,
-  setSuiteSignInConsent,
-} from 'src/services/accountService'
 import { startCloudUploadCheckout } from 'src/services/paymentService'
+import { useJbLogin } from 'src/composables/useJbLogin'
 
 const $q = useQuasar()
+const authStore = useAuthStore()
+const { openJbLogin, loginBusy } = useJbLogin()
 const autoLock = ref(true)
-const googleUser = ref(null)
-const googleButton = ref(null)
-const accountBusy = ref(false)
+const googleUser = computed(() => authStore.user)
 const paymentBusy = ref(false)
 const isNativeApp = Capacitor.isNativePlatform()
-const GOOGLE_SCRIPT_ID = 'google-identity-services-script'
-let googleScript = null
 
 onMounted(async () => {
   try {
     autoLock.value = await getAutoLockPreference()
-    googleUser.value = await getUserSetting('suite-google-user')
+    await authStore.initAuth()
 
-    if (!googleUser.value && !isNativeApp) {
-      await renderGoogleButton()
+    if (!googleUser.value) {
+      const legacyUser = await getUserSetting('suite-google-user')
+      if (legacyUser?.userId && legacyUser?.email) {
+        await authStore.login({ ...legacyUser, entitlements: [] })
+        await setUserSetting('suite-google-user', null)
+      }
     }
   } catch (error) {
     $q.notify({
@@ -134,117 +142,25 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => {
-  googleButton.value?.replaceChildren()
-})
-
-function loadGoogleIdentity() {
-  if (window.google?.accounts?.id) {
-    return Promise.resolve()
-  }
-
-  return new Promise((resolve, reject) => {
-    googleScript = document.getElementById(GOOGLE_SCRIPT_ID)
-    if (!googleScript) {
-      googleScript = document.createElement('script')
-      googleScript.id = GOOGLE_SCRIPT_ID
-      googleScript.src = 'https://accounts.google.com/gsi/client'
-      googleScript.async = true
-      googleScript.defer = true
-      googleScript.addEventListener('load', resolve, { once: true })
-      googleScript.addEventListener(
-        'error',
-        () => reject(new Error('Unable to load Google sign-in.')),
-        { once: true },
-      )
-      document.head.appendChild(googleScript)
-      return
+function signOutOfGoogle() {
+  $q.dialog({
+    title: 'Sign out of Google?',
+    message: 'Remove the linked Google account from CurateBox?',
+    cancel: true,
+    persistent: true,
+  }).onOk(async () => {
+    try {
+      await authStore.logout()
+      await setUserSetting('suite-google-user', null)
+      $q.notify({ type: 'positive', message: 'Google account removed from CurateBox.' })
+    } catch (error) {
+      console.error('Could not sign out the linked Google account:', error)
+      $q.notify({
+        type: 'negative',
+        message: error?.message || 'Could not remove the linked Google account.',
+      })
     }
-
-    googleScript.addEventListener('load', resolve, { once: true })
-    googleScript.addEventListener(
-      'error',
-      () => reject(new Error('Unable to load Google sign-in.')),
-      { once: true },
-    )
   })
-}
-
-async function renderGoogleButton() {
-  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
-  if (!clientId) {
-    throw new Error('Google sign-in is not configured.')
-  }
-
-  await loadGoogleIdentity()
-  if (!googleButton.value || !window.google?.accounts?.id) {
-    throw new Error('Google sign-in is unavailable.')
-  }
-
-  window.google.accounts.id.initialize({
-    client_id: clientId,
-    callback: handleGoogleCredential,
-  })
-  window.google.accounts.id.renderButton(googleButton.value, {
-    theme: 'outline',
-    size: 'large',
-    text: 'continue_with',
-  })
-}
-
-async function handleGoogleCredential(response) {
-  if (!response?.credential) {
-    $q.notify({ type: 'negative', message: 'Google did not return a sign-in credential.' })
-    return
-  }
-
-  accountBusy.value = true
-  try {
-    googleUser.value = await linkGoogleAccount(response.credential)
-    $q.notify({ type: 'positive', message: 'Google account linked.' })
-    $q.dialog({
-      title: 'Sign in across JB apps?',
-      message: 'Allow this Google account to be used across JB Neo Tech apps?',
-      cancel: { label: 'Not now', flat: true },
-      ok: { label: 'Allow', color: 'primary' },
-    }).onOk(async () => {
-      try {
-        await setSuiteSignInConsent(googleUser.value.userId, true)
-        $q.notify({ type: 'positive', message: 'Suite sign-in enabled.' })
-      } catch (error) {
-        $q.notify({
-          type: 'negative',
-          message: error?.message || 'Could not save suite sign-in consent.',
-        })
-      }
-    })
-  } catch (error) {
-    $q.notify({
-      type: 'negative',
-      message: error?.response?.data?.message || error?.message || 'Unable to link Google account.',
-    })
-  } finally {
-    accountBusy.value = false
-  }
-}
-
-async function unlinkGoogleAccount() {
-  accountBusy.value = true
-  try {
-    await setSuiteSignInConsent(googleUser.value.userId, false)
-    await setUserSetting('suite-google-user', null)
-    clearSessionToken()
-    googleUser.value = null
-    window.google?.accounts?.id?.disableAutoSelect()
-    await renderGoogleButton()
-  } catch (error) {
-    $q.notify({
-      type: 'negative',
-      message: error?.response?.data?.message || error?.message || 'Unable to unlink Google account.',
-    })
-  } finally {
-    accountBusy.value = false
-  }
 }
 
 async function subscribeToCloudUpload() {

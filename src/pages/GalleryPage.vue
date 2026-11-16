@@ -37,16 +37,6 @@
           style="min-width: 180px"
         />
       </div>
-      <div class="col-auto row items-center q-gutter-xs">
-        <q-btn flat color="secondary" icon="restart_alt" label="Clear" @click="resetFilters" />
-        <q-btn
-          flat
-          color="primary"
-          :icon="Capacitor.isNativePlatform() ? 'folder_open' : 'info'"
-          :label="Capacitor.isNativePlatform() ? 'Show in folder' : 'Show saved location'"
-          @click="showInFolder"
-        />
-      </div>
     </div>
 
     <q-dialog v-model="showBrowserStorageInfo">
@@ -87,9 +77,7 @@
               </q-list>
             </section>
           </div>
-          <div v-else class="text-grey">
-            No saved files are currently in the gallery.
-          </div>
+          <div v-else class="text-grey">No saved files are currently in the gallery.</div>
         </q-card-section>
 
         <q-card-actions align="right">
@@ -212,6 +200,37 @@
                       <q-item clickable v-ripple @click="confirmDelete(item)">
                         <q-item-section>Delete</q-item-section>
                       </q-item>
+                      <q-item clickable v-ripple @click="() => router.push(`/edit/${item.id}`)">
+                        <q-item-section>Edit</q-item-section>
+                      </q-item>
+                      <q-item
+                        clickable
+                        v-ripple
+                        :disable="!item.file || item.fileUnavailable"
+                        @click="showInFolder(item)"
+                      >
+                        <q-item-section>Open in folder</q-item-section>
+                      </q-item>
+                      <q-item clickable v-ripple @click="toggleStar(item)">
+                        <q-item-section>
+                          {{ item.starred ? 'Unstar' : 'Star' }}
+                        </q-item-section>
+                      </q-item>
+                      <q-item clickable v-ripple @click="uploadItem(item)">
+                        <q-item-section>
+                          {{
+                            uploadingItemIds.has(item.id)
+                              ? 'Uploading...'
+                              : item.cloudFileId
+                                ? 'Upload to cloud again'
+                                : 'Upload to cloud'
+                          }}
+                        </q-item-section>
+                        <q-item-section side>
+                          <q-spinner v-if="uploadingItemIds.has(item.id)" color="primary" />
+                          <q-icon v-else name="cloud_upload" color="primary" />
+                        </q-item-section>
+                      </q-item>
                     </q-list>
                   </q-menu>
                 </div>
@@ -237,6 +256,8 @@ import { ref, computed, onMounted, toRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { Capacitor } from '@capacitor/core'
+import { useAuthStore } from 'src/stores/auth'
+import { useJbLogin } from 'src/composables/useJbLogin'
 
 import { getImages, deleteImage, saveImage } from 'src/db/vaultDB'
 import {
@@ -246,10 +267,13 @@ import {
   removePrivateFile,
 } from 'src/services/fileService'
 import { getAllCategoryNames } from 'src/services/categoryService'
+import { uploadToCloud } from 'src/services/awsService'
 
 // const route = useRoute()
 const router = useRouter()
 const $q = useQuasar()
+const authStore = useAuthStore()
+const { openJbLogin } = useJbLogin()
 
 const loading = ref(true)
 const items = ref([])
@@ -260,6 +284,7 @@ const expandedGroups = ref(new Set())
 const categoryFilterNames = ref([])
 const showBrowserStorageInfo = ref(false)
 const browserStoredFiles = ref([])
+const uploadingItemIds = ref(new Set())
 
 const browserStoredFileGroups = computed(() => {
   const groups = new Map()
@@ -350,6 +375,7 @@ function toggleGroup(key) {
 }
 
 onMounted(async () => {
+  await authStore.initAuth()
   categoryFilterNames.value = await getAllCategoryNames()
   await loadItems()
 })
@@ -506,13 +532,66 @@ async function toggleStar(item) {
   item.starred = starred
 }
 
-function resetFilters() {
-  filterBy.value = 'All'
-  collectionFilter.value = ''
-}
-
 function handleMenuToggle(item, isOpen) {
   menuOpenId.value = isOpen ? item.id : null
+}
+
+function promptForGoogleAccountLink() {
+  $q.dialog({
+    title: 'Sign in to JB Neo Tech',
+    message:
+      'Sign in in your browser. AWS-verified account details will be saved in CurateBox when you return.',
+    ok: { label: 'Sign in', color: 'primary' },
+    cancel: { label: 'Not now', flat: true },
+  }).onOk(() => {
+    void openJbLogin()
+  })
+}
+
+async function uploadItem(item) {
+  menuOpenId.value = null
+  if (uploadingItemIds.value.has(item.id)) return
+
+  uploadingItemIds.value = new Set([...uploadingItemIds.value, item.id])
+  try {
+    await authStore.initAuth()
+    const user = authStore.user
+    if (!user?.userId) {
+      promptForGoogleAccountLink()
+      return
+    }
+
+    const cloudFileId = await uploadToCloud(item, user)
+    const storedItem = { ...toRaw(item), cloudFileId }
+    delete storedItem.previewUrl
+    delete storedItem.fileType
+    delete storedItem.fileUnavailable
+    await saveImage(storedItem)
+    items.value = items.value.map((entry) =>
+      entry.id === item.id ? { ...entry, cloudFileId } : entry,
+    )
+    $q.notify({ type: 'positive', message: `${item.name || 'Item'} uploaded to cloud.` })
+  } catch (error) {
+    console.error('Could not upload gallery item to cloud:', error)
+    const requiresPlan = error?.response?.status === 402 || error?.response?.status === 403
+    $q.notify({
+      type: 'negative',
+      message: requiresPlan
+        ? 'Cloud upload requires an active subscription. Manage your plan in Settings.'
+        : error?.response?.data?.message || error?.message || 'Could not upload this item.',
+      ...(requiresPlan
+        ? {
+            actions: [
+              { label: 'Settings', color: 'white', handler: () => router.push('/settings') },
+            ],
+          }
+        : {}),
+    })
+  } finally {
+    const updatedIds = new Set(uploadingItemIds.value)
+    updatedIds.delete(item.id)
+    uploadingItemIds.value = updatedIds
+  }
 }
 
 async function showInFolder() {
