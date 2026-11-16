@@ -83,9 +83,9 @@
 
         <q-toggle
           v-model="autoLock"
+          :true-value="true"
+          :false-value="false"
           label="Lock app after 2 minutes of inactivity"
-          true-value
-          false-value
         />
 
         <div class="text-caption text-grey q-mt-sm">
