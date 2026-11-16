@@ -19,6 +19,17 @@
             Google is linked to your suite account. Your CurateBox vault still requires its local
             password.
           </div>
+          <q-btn
+            flat
+            color="negative"
+            label="Sign out of Google"
+            class="q-mt-sm"
+            @click="signOutOfGoogle"
+          />
+          <div class="text-caption text-grey q-mt-xs">
+            This removes the linked account from CurateBox; it does not sign you out of Google in
+            other apps or browser tabs.
+          </div>
         </template>
         <div v-else class="text-body2">
           Sign in from the Gallery page to use your verified JB Neo Tech account in CurateBox.
@@ -117,6 +128,27 @@ onMounted(async () => {
     })
   }
 })
+
+function signOutOfGoogle() {
+  $q.dialog({
+    title: 'Sign out of Google?',
+    message: 'Remove the linked Google account from CurateBox?',
+    cancel: true,
+    persistent: true,
+  }).onOk(async () => {
+    try {
+      await authStore.logout()
+      await setUserSetting('suite-google-user', null)
+      $q.notify({ type: 'positive', message: 'Google account removed from CurateBox.' })
+    } catch (error) {
+      console.error('Could not sign out the linked Google account:', error)
+      $q.notify({
+        type: 'negative',
+        message: error?.message || 'Could not remove the linked Google account.',
+      })
+    }
+  })
+}
 
 async function subscribeToCloudUpload() {
   if (!googleUser.value || isNativeApp) {

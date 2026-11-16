@@ -2,17 +2,8 @@ import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
 import axios from 'axios'
 import { getVal, setVal, removeVal } from '../utils/idb'
-import { getUserProfile } from 'src/services/userService'
 
 const API = import.meta.env.VITE_AWS_API_URL
-const PROFILE_KEY = 'userProfile'
-
-function normalizeProfile(value) {
-  return {
-    name: typeof value?.name === 'string' ? value.name : '',
-    email: typeof value?.email === 'string' ? value.email : '',
-  }
-}
 
 // Entitlement utility functions merged directly
 function isEntitlementActive(entitlement) {
@@ -46,7 +37,6 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoggedIn = ref(false)
   const entitlements = ref([])
   const appOrder = ref([])
-  const profile = ref({ name: '', email: '' })
 
   const activeEntitlements = computed(() =>
     entitlements.value.filter((e) => hasAppAccess([e], e.appId, true)),
@@ -126,34 +116,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  const initProfile = async () => {
-    const savedProfile = await getVal(PROFILE_KEY)
-    const legacyProfile = savedProfile ? null : await getUserProfile()
-    const nextProfile = normalizeProfile({
-      name: savedProfile?.name || legacyProfile?.name || user.value?.name,
-      email: savedProfile?.email || legacyProfile?.email || user.value?.email,
-    })
-
-    if (!savedProfile && (nextProfile.name || nextProfile.email)) {
-      await setVal(PROFILE_KEY, nextProfile)
-    }
-
-    profile.value = nextProfile
-    return nextProfile
-  }
-
-  const updateProfile = async (nextProfile) => {
-    const updatedProfile = normalizeProfile(nextProfile)
-    await setVal(PROFILE_KEY, updatedProfile)
-
-    if (user.value) {
-      user.value = { ...user.value, ...updatedProfile }
-      await persistUser()
-    }
-
-    profile.value = updatedProfile
-  }
-
   const login = async (userData) => {
     user.value = userData
     isLoggedIn.value = true
@@ -175,11 +137,8 @@ export const useAuthStore = defineStore('auth', () => {
     isLoggedIn,
     entitlements,
     appOrder,
-    profile,
     activeEntitlements,
     initAuth,
-    initProfile,
-    updateProfile,
     login,
     logout,
     hasAccess,
